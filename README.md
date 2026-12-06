@@ -6,7 +6,7 @@ Built with Electron 45 and plain HTML, CSS and JavaScript. The planner is built 
 
 ## For people using it
 
-1. Run **PenguinBuddySetup.exe**. If Windows says "Windows protected your PC", click **More info**, then **Run anyway**. (The app isn't code-signed yet.)
+1. Download **PenguinBuddySetup.exe** from https://github.com/Sumith0805/penguin-buddy/releases/latest and run it. If Windows says "Windows protected your PC", click **More info**, then **Run anyway**. (The app isn't code-signed yet.)
 2. A short welcome asks your name, your work hours, your lunch time and how often you want water reminders. Press **Let's go**.
 3. That's it. The penguin walks on your taskbar and starts with Windows. Close the window whenever you like: the penguin keeps watch.
 
@@ -62,15 +62,17 @@ npm start            # builds the planner, then runs the app
 - `npm run installer` builds the planner and `dist/PenguinBuddySetup.exe`.
 - `cd web; npm run dev` runs the planner alone in a browser (it shows a sign-in screen there, because it is not on your own desktop app).
 
-### Updates
+### Releasing a new version
 
-The app updates itself (it downloads in the background, then the penguin asks "Restart now?") once there is a place to publish releases. To turn this on, put the app on GitHub and add this to `package.json` under `build`:
+Installed apps update themselves from GitHub Releases (https://github.com/Sumith0805/penguin-buddy/releases). The update downloads in the background, then the penguin asks "Update ready, restart now?". If you say Later, it installs the next time the app restarts.
 
-```json
-"publish": [{ "provider": "github", "owner": "YOUR-GITHUB-NAME", "repo": "penguin-buddy" }]
-```
+To publish an update:
 
-Then publish each version with `npx electron-builder --win nsis --publish always` (with a `GH_TOKEN` set). Bump `version` in `package.json` first. Until then, people update by running the new installer over the old one; their data is kept.
+1. Raise `version` in `package.json`, for example 1.0.1 to 1.0.2. Every release needs a new, higher number.
+2. Run `npm run release`. It builds the app and uploads it as a new GitHub release, using your GitHub sign-in (`gh auth login`).
+3. Commit and push your changes: `git add -A`, `git commit -m "1.0.2: what changed"`, `git push`.
+
+New users download PenguinBuddySetup.exe from the Releases page. Apps check for updates a minute after they start, then every 6 hours.
 
 ### Project files
 
