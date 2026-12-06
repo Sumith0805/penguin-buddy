@@ -1,0 +1,817 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Penguin Buddy</title>
+<style>
+  html, body {
+    margin: 0; width: 100%; height: 100%; overflow: hidden;
+    background: transparent;
+    user-select: none; -webkit-user-select: none;
+    font-family: 'Segoe UI', 'Segoe UI Emoji', system-ui, sans-serif;
+    cursor: default;
+  }
+
+  /* ======================================================================
+     Layout
+     ====================================================================== */
+  #pet {
+    position: absolute; left: 50%; bottom: 6px;
+    transform: translateX(-50%);
+    display: flex; flex-direction: column; align-items: center;
+  }
+  #flip { transform-origin: 50% 100%; transition: transform .2s ease; }
+  #flip.flipped { transform: scaleX(-1); }
+  #anim { transform-origin: 50% 100%; }
+  #art { position: relative; transform-origin: 50% 100%; transition: transform .12s ease-out; }
+  /* In the air after a drop or throw: stretched like a falling ball. */
+  body[data-mode="fall"] #art { transform: scale(.9, 1.1); }
+  #img { display: none; height: 115px; width: auto; max-width: 240px; -webkit-user-drag: none; pointer-events: none; }
+  #rig { display: none; height: 64px; width: auto; overflow: visible; }
+  body.rig #rig { display: block; }
+  body.img #img { display: block; }
+
+  #shadow {
+    position: absolute; left: 50%; bottom: -2px; width: 62%; height: 7px;
+    transform: translateX(-50%);
+    background: radial-gradient(closest-side, rgba(0,0,0,.25), rgba(0,0,0,0));
+    border-radius: 50%; pointer-events: none; transition: opacity .2s;
+  }
+  body[data-mode="drag"] #shadow, body[data-mode="fall"] #shadow { opacity: 0; }
+
+  body.hover #rig, body.hover #img { filter: drop-shadow(0 0 4px rgba(110,185,255,.95)); }
+  body.hover #art { cursor: grab; }
+  body[data-mode="drag"] #art { cursor: grabbing; }
+
+  /* ======================================================================
+     Vector penguin rig: every part pivots around a fixed point (user units)
+     ====================================================================== */
+  #rig g, #rig ellipse, #rig path { transform-box: view-box; }
+  #pg       { transform-origin: 70px 80px; transition: transform .25s ease-out; }
+  #bodyWrap { transform-origin: 70px 119px; transition: transform .3s ease; }
+  #footL    { transform-origin: 40px 118px; transition: transform .25s ease; }
+  #footR    { transform-origin: 100px 118px; transition: transform .25s ease; }
+  #flipL    { transform-origin: 21px 82px; transition: transform .25s ease; }
+  #flipR    { transform-origin: 119px 82px; transition: transform .25s ease; }
+  #feat     { transform-origin: 70px 62px; transition: transform .35s ease; }
+  #lidL     { transform-origin: 49px 61px; }
+  #lidR     { transform-origin: 91px 61px; }
+  #beak     { transform-origin: 70px 63px; }
+  #mouth    { transform-origin: 70px 65px; transform: scaleY(0); }
+  #cup      { transform-origin: 124px 92px; }
+  #fish     { transform-origin: 120px 92px; }
+  #book     { transform-origin: 70px 94px; }
+  #page     { transform-origin: 70px 94px; }
+
+  .lid { transform: scaleY(0); animation: blink 4.2s infinite; }
+  .happy, .prop { display: none; }
+
+  @keyframes blink {
+    0%, 92%, 100% { transform: scaleY(0); }
+    94.5%         { transform: scaleY(1); }
+  }
+
+  /* Closed eyes */
+  body[data-mode="sleep"] .lid, body[data-mode="yawn"] .lid,
+  body[data-mode="act"][data-act="breathe"] .lid, body[data-mode="act"][data-act="rub"] .lid,
+  body[data-mode="act"][data-act="yawn"] .lid, body[data-mode="stretchy"] .lid {
+    animation: none; transform: scaleY(1);
+  }
+  /* Happy ^ ^ eyes */
+  body[data-mode="happy"] .happy, body[data-mode="wave"] .happy, body[data-mode="dance"] .happy,
+  body[data-mode="slide"] .happy, body[data-mode="act"][data-act="wave"] .happy { display: inline; }
+  body[data-mode="happy"] .eye, body[data-mode="wave"] .eye, body[data-mode="dance"] .eye,
+  body[data-mode="slide"] .eye, body[data-mode="act"][data-act="wave"] .eye,
+  body[data-mode="happy"] .lid, body[data-mode="wave"] .lid, body[data-mode="dance"] .lid,
+  body[data-mode="slide"] .lid, body[data-mode="act"][data-act="wave"] .lid { display: none; }
+
+  /* ---------- idle: gentle breathing ---------- */
+  body.rig[data-mode="idle"] #bodyWrap { animation: breathe 3s ease-in-out infinite; }
+  @keyframes breathe { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(1.015, 1.03); } }
+
+  /* ---------- walk: alternating steps, waddle, swinging flippers ---------- */
+  body.rig[data-mode="walk"] #footL { animation: step var(--step) linear infinite; }
+  body.rig[data-mode="walk"] #footR { animation: step var(--step) linear infinite; animation-delay: calc(var(--step) * -0.5); }
+  body.rig[data-mode="walk"] #bodyWrap { animation: waddle var(--step) ease-in-out infinite; }
+  body.rig[data-mode="walk"] #flipL { animation: swingL var(--step) ease-in-out infinite; }
+  body.rig[data-mode="walk"] #flipR { animation: swingR var(--step) ease-in-out infinite; }
+  body.rig[data-mode="walk"] #feat, body.rig[data-mode="turn"] #feat { transform: translateX(4px); }
+  body.rig[data-mode="turn"] #bodyWrap { transform: scaleX(.9); }
+  /* Planted for the first half (moves back at ground speed), then lifts and swings forward. */
+  @keyframes step {
+    0%   { transform: translate(5px, 0) rotate(0); }
+    50%  { transform: translate(-5px, 0) rotate(0); }
+    68%  { transform: translate(-2px, -5px) rotate(-12deg); }
+    86%  { transform: translate(3px, -3px) rotate(-4deg); }
+    100% { transform: translate(5px, 0) rotate(0); }
+  }
+  @keyframes waddle {
+    0%, 50%, 100% { transform: translateY(0) rotate(0); }
+    25%           { transform: translateY(-2.5px) rotate(-4deg); }
+    75%           { transform: translateY(-2.5px) rotate(4deg); }
+  }
+  @keyframes swingL { 0%, 100% { transform: rotate(-8deg); } 50% { transform: rotate(16deg); } }
+  @keyframes swingR { 0%, 100% { transform: rotate(-16deg); } 50% { transform: rotate(8deg); } }
+
+  /* ---------- march in place ---------- */
+  body.rig[data-mode="act"][data-act="march"] #footL,
+  body.rig[data-mode="dance"] #footL { animation: stepPlace .5s linear infinite; }
+  body.rig[data-mode="act"][data-act="march"] #footR,
+  body.rig[data-mode="dance"] #footR { animation: stepPlace .5s linear infinite; animation-delay: -.25s; }
+  body.rig[data-mode="act"][data-act="march"] #bodyWrap { animation: waddle .5s ease-in-out infinite; }
+  body.rig[data-mode="act"][data-act="march"] #flipL { animation: swingL .5s ease-in-out infinite; }
+  body.rig[data-mode="act"][data-act="march"] #flipR { animation: swingR .5s ease-in-out infinite; }
+  @keyframes stepPlace {
+    0%, 50%, 100% { transform: translate(0, 0); }
+    70%           { transform: translate(0, -6px) rotate(-8deg); }
+  }
+
+  /* ---------- sit ---------- */
+  body.rig[data-mode="sit"] #bodyWrap { transform: translateY(6px) scale(1.04, .94); }
+  body.rig[data-mode="sit"] #footL { transform: translate(-5px, 1px) rotate(-16deg); }
+  body.rig[data-mode="sit"] #footR { transform: translate(5px, 1px) rotate(16deg); }
+  body.rig[data-mode="sit"] #flipL { transform: rotate(-12deg); }
+  body.rig[data-mode="sit"] #flipR { transform: rotate(12deg); }
+
+  /* ---------- look around ---------- */
+  body.rig[data-mode="look"] #feat { animation: lookFeat 2.6s ease-in-out; }
+  body.rig[data-mode="look"] #bodyWrap { animation: lookBody 2.6s ease-in-out; }
+  @keyframes lookFeat {
+    0%, 100% { transform: translate(0, 0); }
+    18%, 42% { transform: translate(-5px, -1px); }
+    58%, 82% { transform: translate(5px, -1px); }
+  }
+  @keyframes lookBody {
+    0%, 100% { transform: rotate(0); }
+    18%, 42% { transform: rotate(-3deg); }
+    58%, 82% { transform: rotate(3deg); }
+  }
+
+  /* ---------- peek over the screen edge ---------- */
+  body.rig[data-mode="peek"] #bodyWrap { transform: translateX(3px) rotate(10deg); }
+  body.rig[data-mode="peek"] #feat { transform: translate(6px, 2px); }
+  body.rig[data-mode="peek"] #flipR { transform: rotate(-40deg); }
+  body.rig[data-mode="peek"] #footL { transform: translateY(-4px) rotate(10deg); }
+
+  /* ---------- belly slide (tobogganing) ---------- */
+  body.rig[data-mode="slide"] #pg { transform: translate(6px, 4px) rotate(78deg); }
+  body.rig[data-mode="slide"] #flipL { transform: rotate(55deg); }
+  body.rig[data-mode="slide"] #flipR { transform: rotate(-55deg); }
+  body.rig[data-mode="slide"] #footL, body.rig[data-mode="slide"] #footR { transform: translateY(-3px); }
+
+  /* ---------- happy flapping ---------- */
+  body.rig[data-mode="happy"] #flipL { animation: flapL .2s ease-in-out infinite alternate; }
+  body.rig[data-mode="happy"] #flipR { animation: flapR .2s ease-in-out infinite alternate; }
+  body.rig[data-mode="happy"] #pg { animation: hop .44s ease-in-out infinite; }
+  @keyframes flapL { from { transform: rotate(-5deg); } to { transform: rotate(60deg); } }
+  @keyframes flapR { from { transform: rotate(5deg); } to { transform: rotate(-60deg); } }
+  @keyframes hop { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-9px); } }
+
+  /* ---------- alert (a reminder just appeared) ---------- */
+  body.rig[data-mode="alert"] #pg { animation: hop .3s ease-in-out 3; }
+  body.rig[data-mode="alert"] #flipL { transform: rotate(50deg); }
+  body.rig[data-mode="alert"] #flipR { transform: rotate(-50deg); }
+
+  /* ---------- wave ---------- */
+  body.rig[data-mode="wave"] #flipR,
+  body.rig[data-mode="act"][data-act="wave"] #flipR { animation: wave .32s ease-in-out infinite alternate; }
+  body.rig[data-mode="wave"] #feat { transform: translate(3px, -2px); }
+  @keyframes wave { from { transform: rotate(-150deg); } to { transform: rotate(-110deg); } }
+
+  /* ---------- jump ---------- */
+  body.rig[data-mode="jump"] #pg { animation: jump .9s ease-out; }
+  body.rig[data-mode="jump"] #flipL { animation: flapL .15s ease-in-out 6 alternate; }
+  body.rig[data-mode="jump"] #flipR { animation: flapR .15s ease-in-out 6 alternate; }
+  @keyframes jump {
+    0%   { transform: translateY(0) scale(1.08, .9); }
+    35%  { transform: translateY(-34px) scale(.95, 1.06); }
+    70%  { transform: translateY(0) scale(1.08, .9); }
+    100% { transform: translateY(0) scale(1, 1); }
+  }
+
+  /* ---------- spin ---------- */
+  body.rig[data-mode="spin"] #pg { animation: spin .8s ease-in-out 1; }
+  @keyframes spin {
+    0%   { transform: rotate(0) scale(1); }
+    50%  { transform: translateY(-16px) rotate(180deg) scale(1.05); }
+    100% { transform: rotate(360deg) scale(1); }
+  }
+
+  /* ---------- dance ---------- */
+  body.rig[data-mode="dance"] #bodyWrap { animation: dance .5s ease-in-out infinite; }
+  body.rig[data-mode="dance"] #flipL { animation: flapL .25s ease-in-out infinite alternate; }
+  body.rig[data-mode="dance"] #flipR { animation: flapR .25s ease-in-out infinite alternate; animation-delay: -.25s; }
+  @keyframes dance {
+    0%, 100% { transform: rotate(-9deg) translateY(0); }
+    25%      { transform: rotate(0) translateY(-5px); }
+    50%      { transform: rotate(9deg) translateY(0); }
+    75%      { transform: rotate(0) translateY(-5px); }
+  }
+
+  /* ---------- preen (tidy belly feathers) ---------- */
+  body.rig[data-mode="preen"] #feat { transform: translate(-3px, 4px) rotate(-8deg); }
+  body.rig[data-mode="preen"] #bodyWrap { transform: rotate(-5deg); }
+  body.rig[data-mode="preen"] #flipL { animation: preen .3s ease-in-out infinite alternate; }
+  @keyframes preen { from { transform: rotate(-30deg); } to { transform: rotate(-48deg); } }
+
+  /* ---------- stretch ---------- */
+  body.rig[data-mode="stretchy"] #flipL,
+  body.rig[data-mode="act"][data-act="stretch"] #flipL { animation: stretchL 2.8s ease-in-out infinite; }
+  body.rig[data-mode="stretchy"] #flipR,
+  body.rig[data-mode="act"][data-act="stretch"] #flipR { animation: stretchR 2.8s ease-in-out infinite; }
+  body.rig[data-mode="stretchy"] #bodyWrap,
+  body.rig[data-mode="act"][data-act="stretch"] #bodyWrap { animation: stretchBody 2.8s ease-in-out infinite; }
+  body.rig[data-mode="act"][data-act="stretch"] .lid { animation: stretchLids 2.8s ease-in-out infinite; }
+  @keyframes stretchL { 0%, 100% { transform: rotate(0); } 35%, 70% { transform: rotate(125deg); } }
+  @keyframes stretchR { 0%, 100% { transform: rotate(0); } 35%, 70% { transform: rotate(-125deg); } }
+  @keyframes stretchBody { 0%, 100% { transform: scale(1, 1); } 35%, 70% { transform: scale(.95, 1.09); } }
+  @keyframes stretchLids { 0%, 25%, 80%, 100% { transform: scaleY(0); } 35%, 70% { transform: scaleY(1); } }
+
+  /* ---------- yawn ---------- */
+  body.rig[data-mode="yawn"] #mouth,
+  body.rig[data-mode="act"][data-act="yawn"] #mouth { animation: yawnMouth 2.6s ease-in-out infinite; }
+  body.rig[data-mode="yawn"] #beak,
+  body.rig[data-mode="act"][data-act="yawn"] #beak { animation: yawnBeak 2.6s ease-in-out infinite; }
+  body.rig[data-mode="yawn"] #flipL,
+  body.rig[data-mode="act"][data-act="yawn"] #flipL { animation: yawnFlipL 2.6s ease-in-out infinite; }
+  body.rig[data-mode="yawn"] #bodyWrap,
+  body.rig[data-mode="act"][data-act="yawn"] #bodyWrap { animation: stretchBody 2.6s ease-in-out infinite; }
+  @keyframes yawnMouth { 0%, 15%, 85%, 100% { transform: scaleY(0); } 35%, 65% { transform: scaleY(1); } }
+  @keyframes yawnBeak { 0%, 15%, 85%, 100% { transform: translateY(0); } 35%, 65% { transform: translateY(-2px); } }
+  @keyframes yawnFlipL { 0%, 15%, 85%, 100% { transform: rotate(0); } 35%, 65% { transform: rotate(-115deg); } }
+
+  /* ---------- sleep ---------- */
+  body.rig[data-mode="sleep"] #bodyWrap { animation: sleepBreath 4s ease-in-out infinite; }
+  body.rig[data-mode="sleep"] #feat { transform: translateY(3px); }
+  body.rig[data-mode="sleep"] #flipL { transform: rotate(-8deg); }
+  body.rig[data-mode="sleep"] #flipR { transform: rotate(8deg); }
+  @keyframes sleepBreath { 0%, 100% { transform: translateY(4px) scale(1.03, .95) rotate(-3deg); } 50% { transform: translateY(4px) scale(1.06, .98) rotate(-3deg); } }
+
+  /* ---------- carried / falling / landing ---------- */
+  body.rig[data-mode="drag"] #pg { animation: dangle .9s ease-in-out infinite; }
+  body.rig[data-mode="drag"] #footL, body.rig[data-mode="drag"] #footR { transform: translateY(4px); }
+  body.rig[data-mode="drag"] #flipL { animation: flapL .35s ease-in-out infinite alternate; }
+  body.rig[data-mode="drag"] #flipR { animation: flapR .35s ease-in-out infinite alternate; }
+  body.rig[data-mode="drag"] #mouth, body.rig[data-mode="fall"] #mouth { transform: scaleY(.6); }
+  @keyframes dangle { 0%, 100% { transform: rotate(-7deg); } 50% { transform: rotate(7deg); } }
+  body.rig[data-mode="fall"] #flipL { animation: flapL .12s linear infinite alternate; }
+  body.rig[data-mode="fall"] #flipR { animation: flapR .12s linear infinite alternate; }
+  body.rig[data-mode="fall"] #footL, body.rig[data-mode="fall"] #footR { transform: translateY(5px); }
+  body.rig[data-mode="land"] #pg { animation: land .45s ease-out; }
+  @keyframes land { 0% { transform: scale(1.18, .8); } 60% { transform: scale(.96, 1.05); } 100% { transform: scale(1, 1); } }
+
+  /* ======================================================================
+     Reminder actions (with props)
+     ====================================================================== */
+  /* drink: lift the cup to the beak and sip */
+  body.rig[data-mode="act"][data-act="drink"] #cup { display: inline; animation: drinkCup 2.8s ease-in-out infinite; }
+  body.rig[data-mode="act"][data-act="drink"] #flipR { animation: drinkFlip 2.8s ease-in-out infinite; }
+  body.rig[data-mode="act"][data-act="drink"] .lid { animation: drinkLids 2.8s ease-in-out infinite; }
+  body.rig[data-mode="act"][data-act="drink"] #feat { animation: drinkHead 2.8s ease-in-out infinite; }
+  @keyframes drinkCup {
+    0%, 25%, 90%, 100% { transform: translate(0, 0) rotate(0); }
+    45%, 72%           { transform: translate(-44px, -22px) rotate(-42deg); }
+  }
+  @keyframes drinkFlip { 0%, 25%, 90%, 100% { transform: rotate(-20deg); } 45%, 72% { transform: rotate(-95deg); } }
+  @keyframes drinkLids { 0%, 38%, 80%, 100% { transform: scaleY(0); } 45%, 72% { transform: scaleY(1); } }
+  @keyframes drinkHead { 0%, 30%, 85%, 100% { transform: translate(0, 0); } 45%, 72% { transform: translate(1px, -3px) rotate(-6deg); } }
+
+  /* read: hold an open book and look down at it */
+  body.rig[data-mode="act"][data-act="read"] #book { display: inline; animation: bookBob 3s ease-in-out infinite; }
+  body.rig[data-mode="act"][data-act="read"] #page { animation: pageTurn 6s ease-in-out infinite; }
+  body.rig[data-mode="act"][data-act="read"] #feat { animation: readHead 3s ease-in-out infinite; }
+  body.rig[data-mode="act"][data-act="read"] #flipL { transform: rotate(-38deg); }
+  body.rig[data-mode="act"][data-act="read"] #flipR { transform: rotate(38deg); }
+  @keyframes bookBob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-1.5px); } }
+  @keyframes pageTurn { 0%, 80%, 100% { transform: scaleX(1); } 88% { transform: scaleX(-1); } 89.9% { transform: scaleX(-1); } 90% { transform: scaleX(1); } }
+  @keyframes readHead { 0%, 100% { transform: translate(-2px, 4px); } 50% { transform: translate(2px, 4px); } }
+
+  /* eat: bring a fish to the beak, chomp, gone, another one */
+  body.rig[data-mode="act"][data-act="eat"] #fish { display: inline; animation: eatFish 3s ease-in-out infinite; }
+  body.rig[data-mode="act"][data-act="eat"] #flipR { animation: drinkFlip 3s ease-in-out infinite; }
+  body.rig[data-mode="act"][data-act="eat"] #beak { animation: chomp 3s linear infinite; }
+  @keyframes eatFish {
+    0%, 20%  { transform: translate(0, 0) rotate(0) scale(1); opacity: 1; }
+    45%      { transform: translate(-42px, -27px) rotate(-25deg) scale(1); opacity: 1; }
+    62%      { transform: translate(-46px, -27px) rotate(-25deg) scale(.4); opacity: 0; }
+    95%      { transform: translate(0, 0) scale(.4); opacity: 0; }
+    100%     { transform: translate(0, 0) scale(1); opacity: 1; }
+  }
+  @keyframes chomp {
+    0%, 44%, 80%, 100% { transform: scaleY(1); }
+    50%, 62%, 74%      { transform: scaleY(1.5) translateY(-1px); }
+    56%, 68%           { transform: scaleY(.8); }
+  }
+
+  /* rub tired eyes */
+  body.rig[data-mode="act"][data-act="rub"] #flipL { animation: rubL .4s ease-in-out infinite alternate; }
+  body.rig[data-mode="act"][data-act="rub"] #flipR { animation: rubR .4s ease-in-out infinite alternate; animation-delay: -.2s; }
+  @keyframes rubL { from { transform: rotate(-150deg); } to { transform: rotate(-135deg); } }
+  @keyframes rubR { from { transform: rotate(150deg); } to { transform: rotate(135deg); } }
+
+  /* deep breathing */
+  body.rig[data-mode="act"][data-act="breathe"] #bodyWrap { animation: deepBreath 4s ease-in-out infinite; }
+  body.rig[data-mode="act"][data-act="breathe"] #flipL { animation: breathFlipL 4s ease-in-out infinite; }
+  body.rig[data-mode="act"][data-act="breathe"] #flipR { animation: breathFlipR 4s ease-in-out infinite; }
+  @keyframes deepBreath { 0%, 100% { transform: scale(1, 1); } 45%, 55% { transform: scale(1.08, 1.06); } }
+  @keyframes breathFlipL { 0%, 100% { transform: rotate(0); } 45%, 55% { transform: rotate(30deg); } }
+  @keyframes breathFlipR { 0%, 100% { transform: rotate(0); } 45%, 55% { transform: rotate(-30deg); } }
+
+  @media (prefers-reduced-motion: reduce) {
+    #rig *, #anim, #shadow { animation-duration: 0s !important; animation-iteration-count: 1 !important; }
+  }
+
+  /* ======================================================================
+     Custom image (no rig): whole-image animations
+     ====================================================================== */
+  body.img[data-mode="walk"]  #anim { animation: imgWaddle var(--step) ease-in-out infinite; }
+  body.img[data-mode="idle"]  #anim { animation: breathe 2.6s ease-in-out infinite; }
+  body.img[data-mode="sit"]   #anim { transform: translateY(4px) scale(1.05, .9); }
+  body.img[data-mode="sleep"] #anim { transform: rotate(-7deg) scale(1, .96); }
+  body.img[data-mode="jump"]  #anim { animation: jump .9s ease-out; }
+  body.img[data-mode="spin"]  #anim { animation: spin .8s ease-in-out 1; }
+  body.img[data-mode="happy"] #anim, body.img[data-mode="alert"] #anim,
+  body.img[data-mode="act"] #anim { animation: hop .4s ease-in-out infinite; }
+  body.img[data-mode="dance"] #anim { animation: dance .5s ease-in-out infinite; }
+  body.img[data-mode="drag"]  #anim { animation: dangle .8s ease-in-out infinite; transform-origin: 50% 0; }
+  body.img[data-mode="land"]  #anim { animation: land .45s ease-out; }
+  body.img[data-mode="slide"] #anim { transform: rotate(75deg) translateY(-10%); }
+  @keyframes imgWaddle {
+    0%, 50%, 100% { transform: rotate(0) translateY(0); }
+    25%           { transform: rotate(-6deg) translateY(-4%); }
+    75%           { transform: rotate(6deg) translateY(-4%); }
+  }
+
+  /* ---------- zzz ---------- */
+  #zzz { position: absolute; right: 0; top: -10px; pointer-events: none; display: none; }
+  body[data-mode="sleep"] #zzz { display: block; }
+  #zzz span {
+    position: absolute; font-weight: 700; font-size: 11px; color: #5b7cc4; opacity: 0;
+    animation: zz 3s linear infinite; text-shadow: 0 1px 0 #fff;
+  }
+  #zzz span:nth-child(2) { animation-delay: 1s; font-size: 14px; }
+  #zzz span:nth-child(3) { animation-delay: 2s; font-size: 17px; }
+  @keyframes zz {
+    0% { transform: translate(0, 0); opacity: 0; }
+    20% { opacity: 1; }
+    100% { transform: translate(18px, -36px); opacity: 0; }
+  }
+
+  /* ---------- particles ---------- */
+  .particle {
+    position: absolute; pointer-events: none; font-size: 13px;
+    animation: floatUp 1.5s ease-out forwards;
+  }
+  @keyframes floatUp {
+    0% { transform: translate(0, 0) scale(.6); opacity: 0; }
+    15% { opacity: 1; }
+    100% { transform: translate(var(--dx), -60px) scale(1.1); opacity: 0; }
+  }
+
+  /* ---------- speech bubble ---------- */
+  #bubble {
+    position: absolute; left: 50%; top: 4px;
+    transform: translateX(-50%) scale(1);
+    width: max-content; max-width: 236px; min-width: 110px;
+    box-sizing: border-box;
+    padding: 7px 10px 8px;
+    background: #ffffff; color: #1c2738;
+    border: 2px solid #1f2a44; border-radius: 13px;
+    box-shadow: 0 3px 0 rgba(31,42,68,.18);
+    font-size: 12px; line-height: 1.35;
+    transform-origin: 50% 100%;
+    transition: opacity .18s ease, transform .18s ease;
+    z-index: 10;
+  }
+  #bubble.hidden { opacity: 0; transform: translateX(-50%) scale(.85); pointer-events: none; }
+  #bubble::after, #bubble::before {
+    content: ''; position: absolute; left: 50%; transform: translateX(-50%);
+    border-style: solid; width: 0; height: 0;
+  }
+  #bubble::before { bottom: -10px; border-width: 10px 8px 0 8px; border-color: #1f2a44 transparent transparent transparent; }
+  #bubble::after  { bottom: -6.5px; border-width: 7px 6px 0 6px; border-color: #ffffff transparent transparent transparent; }
+  #bubble.chat { cursor: pointer; }
+  .b-head { display: flex; align-items: center; gap: 5px; font-weight: 700; font-size: 12.5px; margin-bottom: 2px; }
+  .b-head .b-title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .b-x {
+    border: none; background: transparent; color: #7a879c; font-size: 14px; line-height: 1;
+    padding: 0 2px; cursor: pointer; border-radius: 4px;
+  }
+  .b-x:hover { color: #1c2738; background: #eef2f8; }
+  .b-text { word-wrap: break-word; white-space: pre-line; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+  /* Meetings and calls: hard to miss. */
+  #bubble.urgent { border-color: #e2433b; box-shadow: 0 0 0 3px rgba(226,67,59,.25), 0 3px 0 rgba(31,42,68,.18); animation: urgentPulse 1.6s ease-in-out infinite; }
+  #bubble.urgent::before { border-top-color: #e2433b; }
+  #bubble.urgent .b-actions button.primary { background: #e2433b; border-color: #e2433b; }
+  #bubble.heads { border-color: #f59e0b; }
+  #bubble.heads::before { border-top-color: #f59e0b; }
+  @keyframes urgentPulse { 0%, 100% { box-shadow: 0 0 0 3px rgba(226,67,59,.25), 0 3px 0 rgba(31,42,68,.18); } 50% { box-shadow: 0 0 0 6px rgba(226,67,59,.12), 0 3px 0 rgba(31,42,68,.18); } }
+  @media (prefers-reduced-motion: reduce) { #bubble.urgent { animation: none; } }
+  .b-progress { display: flex; align-items: center; gap: 6px; margin-top: 5px; font-size: 11px; color: #4b5a73; }
+  .b-progress .bar { flex: 1; height: 6px; background: #e3ebf6; border-radius: 4px; overflow: hidden; }
+  .b-progress .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg,#4fb3ff,#2f7fe0); border-radius: 4px; transition: width .3s; }
+  .b-actions { display: flex; gap: 6px; margin-top: 7px; }
+  .b-actions button {
+    flex: 1; font: inherit; font-size: 11.5px; font-weight: 600;
+    border-radius: 8px; padding: 4px 6px; cursor: pointer;
+    border: 1.5px solid #1f2a44; background: #fff; color: #1f2a44;
+  }
+  .b-actions button.primary { background: #2f7fe0; border-color: #2f7fe0; color: #fff; }
+  .b-actions button:hover { filter: brightness(.95); transform: translateY(-1px); }
+  .b-actions button:active { transform: translateY(0); }
+  .hide { display: none !important; }
+</style>
+</head>
+<body data-mode="idle">
+  <div id="bubble" class="hidden">
+    <div class="b-head" id="bHead">
+      <span id="bEmoji"></span><span class="b-title" id="bTitle"></span>
+      <button class="b-x" id="bClose" title="Dismiss">✕</button>
+    </div>
+    <div class="b-text" id="bText"></div>
+    <div class="b-progress hide" id="bProgress"><div class="bar"><i id="bBar"></i></div><span id="bCount"></span></div>
+    <div class="b-actions" id="bActions">
+      <button class="primary" data-action="done">Done ✓</button>
+      <button data-action="snooze" id="bSnooze">Snooze</button>
+    </div>
+  </div>
+
+  <div id="pet">
+    <div id="zzz"><span>z</span><span>z</span><span>Z</span></div>
+    <div id="flip"><div id="anim"><div id="art">
+      <img id="img" alt="">
+      <svg id="rig" viewBox="-12 -8 164 142" aria-hidden="true">
+        <defs>
+          <!-- White sticker outline around the whole (moving) penguin -->
+          <filter id="outline" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB">
+            <feMorphology in="SourceAlpha" operator="dilate" radius="3.4" result="d"/>
+            <feFlood flood-color="#ffffff"/>
+            <feComposite in2="d" operator="in" result="o"/>
+            <feMerge><feMergeNode in="o"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+          <clipPath id="bodyClip"><ellipse cx="70" cy="70" rx="58" ry="49"/></clipPath>
+        </defs>
+        <g id="pg" filter="url(#outline)">
+          <!-- feet (behind the body) -->
+          <g id="footL"><ellipse cx="40" cy="118" rx="12" ry="6.5" fill="#26262b"/><ellipse cx="38" cy="116.3" rx="6.5" ry="2.2" fill="#f2b48c"/></g>
+          <g id="footR"><ellipse cx="100" cy="118" rx="12" ry="6.5" fill="#26262b"/><ellipse cx="102" cy="116.3" rx="6.5" ry="2.2" fill="#f2b48c"/></g>
+
+          <g id="bodyWrap">
+            <!-- flippers (behind the body) -->
+            <g id="flipL"><path d="M23 80 Q7 83 5 96 Q6 104 15 101 Q22 95 25 87 Z" fill="#b4b4b8" stroke="#1b1b1f" stroke-width="2.6" stroke-linejoin="round"/></g>
+            <g id="flipR"><path d="M117 80 Q133 83 135 96 Q134 104 125 101 Q118 95 115 87 Z" fill="#b4b4b8" stroke="#1b1b1f" stroke-width="2.6" stroke-linejoin="round"/></g>
+            <!-- head tuft -->
+            <g id="tuft" fill="#55555b" stroke="#1b1b1f" stroke-width="2.6" stroke-linejoin="round">
+              <path d="M57 28 Q52 11 60 5 Q66 12 66 28 Z"/>
+              <path d="M65 28 Q68 10 78 8 Q81 17 75 28 Z"/>
+            </g>
+            <!-- body, face mask, grey belly -->
+            <ellipse cx="70" cy="70" rx="58" ry="49" fill="#55555b"/>
+            <g clip-path="url(#bodyClip)">
+              <ellipse cx="47" cy="63" rx="27" ry="22" fill="#fff"/>
+              <ellipse cx="93" cy="63" rx="27" ry="22" fill="#fff"/>
+              <rect x="45" y="56" width="50" height="30" fill="#fff"/>
+              <rect x="0" y="79" width="140" height="60" fill="#b4b4b8"/>
+            </g>
+            <ellipse cx="70" cy="70" rx="58" ry="49" fill="none" stroke="#1b1b1f" stroke-width="3"/>
+            <path d="M8 60 L14 61.5 M9 66 L14 66 M132 60 L126 61.5 M131 66 L126 66" stroke="#1b1b1f" stroke-width="2.2" stroke-linecap="round"/>
+
+            <!-- face features (turn toward where it walks) -->
+            <g id="feat">
+              <ellipse cx="35.5" cy="70" rx="7.5" ry="4.6" fill="#f6a5b0"/>
+              <ellipse cx="104.5" cy="70" rx="7.5" ry="4.6" fill="#f6a5b0"/>
+              <circle class="eye" cx="49" cy="61" r="5.6" fill="#141416"/>
+              <circle class="eye" cx="91" cy="61" r="5.6" fill="#141416"/>
+              <path class="happy" d="M43.5 63 Q49 55.5 54.5 63" fill="none" stroke="#141416" stroke-width="2.8" stroke-linecap="round"/>
+              <path class="happy" d="M85.5 63 Q91 55.5 96.5 63" fill="none" stroke="#141416" stroke-width="2.8" stroke-linecap="round"/>
+              <g class="lid" id="lidL"><circle cx="49" cy="61" r="6.6" fill="#fff"/><path d="M43.5 61.5 Q49 64.5 54.5 61.5" fill="none" stroke="#3a3a3d" stroke-width="1.9" stroke-linecap="round"/></g>
+              <g class="lid" id="lidR"><circle cx="91" cy="61" r="6.6" fill="#fff"/><path d="M85.5 61.5 Q91 64.5 96.5 61.5" fill="none" stroke="#3a3a3d" stroke-width="1.9" stroke-linecap="round"/></g>
+              <ellipse id="mouth" cx="70" cy="69" rx="4.2" ry="4" fill="#8a3442" stroke="#1b1b1f" stroke-width="1.4"/>
+              <g id="beak"><ellipse cx="70" cy="64.5" rx="6.2" ry="3.6" fill="#f2a66e" stroke="#1b1b1f" stroke-width="1.6"/></g>
+            </g>
+
+            <!-- props -->
+            <g id="cup" class="prop">
+              <path d="M118 83 h13 l-1.7 16 h-9.6 z" fill="#e6f5ff" stroke="#1b1b1f" stroke-width="1.8" stroke-linejoin="round"/>
+              <path d="M119.6 88.5 h9.8 l-1.1 9 h-7.6 z" fill="#5ab4ff"/>
+            </g>
+            <g id="fish" class="prop">
+              <path d="M109 92 Q117 85 126 92 Q117 99 109 92 Z M125 92 L132 86.5 L132 97.5 Z" fill="#8cc3e8" stroke="#1b1b1f" stroke-width="1.6" stroke-linejoin="round"/>
+              <circle cx="113.5" cy="91" r="1.2" fill="#1b1b1f"/>
+            </g>
+            <g id="book" class="prop">
+              <path d="M53 83 L70 86.5 L87 83 L87 102 L70 105.5 L53 102 Z" fill="#e8705e" stroke="#1b1b1f" stroke-width="1.8" stroke-linejoin="round"/>
+              <path d="M55.5 84.5 L70 87.8 L84.5 84.5 L84.5 100.2 L70 103.6 L55.5 100.2 Z" fill="#fffdf6"/>
+              <path d="M70 87.8 V103.6 M58 89 L67 91 M58 92.5 L67 94.5 M58 96 L65 97.6 M73 91 L82 89 M73 94.5 L82 92.5" stroke="#b9b2a2" stroke-width="1.1" stroke-linecap="round"/>
+              <path id="page" d="M70 87.8 L84.5 84.5 L84.5 100.2 L70 103.6 Z" fill="#f6f1e4" stroke="#b9b2a2" stroke-width=".8"/>
+            </g>
+          </g>
+        </g>
+      </svg>
+    </div></div></div>
+    <div id="shadow"></div>
+  </div>
+
+<script>
+(() => {
+  'use strict';
+  const api = window.buddy;
+  const $ = (id) => document.getElementById(id);
+  const img = $('img'), rig = $('rig'), art = $('art'), flip = $('flip'), bubble = $('bubble'), petEl = $('pet');
+  const RIG_RATIO = 142 / 130;   // svg viewBox height / penguin height
+
+  let settings = null;
+  let state = { mode: 'idle', dir: -1, act: '' };
+  let bubbleData = null;
+  let ignoring = true;
+  let useRig = true;
+  let hit = null;               // alpha mask for custom images
+
+  // ---------- image / rig ----------
+  async function loadImage() {
+    const info = await api.getPetImage();
+    useRig = !!info.rig;
+    document.body.classList.toggle('rig', useRig);
+    document.body.classList.toggle('img', !useRig);
+    if (!useRig) img.src = info.src;
+    applySize();
+  }
+  img.addEventListener('load', () => {
+    hit = null;
+    try {
+      const nw = img.naturalWidth || 1, nh = img.naturalHeight || 1;
+      const w = Math.min(nw, 320), h = Math.max(1, Math.round(nh * (w / nw)));
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      const ctx = c.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(img, 0, 0, w, h);
+      hit = { w, h, data: ctx.getImageData(0, 0, w, h).data };
+    } catch { hit = null; }
+  });
+
+  function alphaAt(u, v) {
+    if (!hit) return 255;
+    const x = Math.floor(u * hit.w), y = Math.floor(v * hit.h);
+    if (x < 0 || y < 0 || x >= hit.w || y >= hit.h) return 0;
+    return hit.data[(y * hit.w + x) * 4 + 3];
+  }
+
+  function overPet(x, y) {
+    if (useRig) {
+      // Hit-test the actual drawn shapes, with a few pixels of slack for the white outline.
+      return [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3]].some(([dx, dy]) => {
+        const el = document.elementFromPoint(x + dx, y + dy);
+        return !!el && el !== rig && rig.contains(el);
+      });
+    }
+    const r = img.getBoundingClientRect();
+    if (x < r.left || x > r.right || y < r.top || y > r.bottom || !r.width || !r.height) return false;
+    let u = (x - r.left) / r.width;
+    const v = (y - r.top) / r.height;
+    if (flip.classList.contains('flipped')) u = 1 - u;
+    const du = 3 / r.width, dv = 3 / r.height;
+    return [[0, 0], [du, 0], [-du, 0], [0, dv], [0, -dv]].some(([a, b]) => alphaAt(u + a, v + b) > 40);
+  }
+
+  function overBubble(x, y) {
+    if (!bubbleData) return false;
+    const r = bubble.getBoundingClientRect();
+    return x >= r.left - 2 && x <= r.right + 2 && y >= r.top - 2 && y <= r.bottom + 10;
+  }
+
+  function setIgnore(v) {
+    if (v === ignoring) return;
+    ignoring = v;
+    api.setIgnoreMouse(v);
+  }
+
+  // ---------- click-through ----------
+  let press = null;
+  document.addEventListener('mousemove', (e) => {
+    if (press) return;
+    const onBubble = overBubble(e.clientX, e.clientY);
+    const onPet = !onBubble && overPet(e.clientX, e.clientY);
+    setIgnore(!(onBubble || onPet));
+    document.body.classList.toggle('hover', onPet);
+  });
+  document.addEventListener('mouseleave', () => {
+    if (press) return;
+    document.body.classList.remove('hover');
+    setIgnore(true);
+  });
+
+  // ---------- drag, click, double-click ----------
+  let clickTimer = null;
+  petEl.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || !overPet(e.clientX, e.clientY)) return;
+    press = { x: e.screenX, y: e.screenY, id: e.pointerId, dragging: false };
+    petEl.setPointerCapture(e.pointerId);
+  });
+  petEl.addEventListener('pointermove', (e) => {
+    if (!press || press.dragging) return;
+    if (Math.hypot(e.screenX - press.x, e.screenY - press.y) > 4) {
+      press.dragging = true;
+      api.dragStart();
+    }
+  });
+  function endPress(e, cancelled) {
+    if (!press) return;
+    const p = press;
+    press = null;
+    try { petEl.releasePointerCapture(p.id); } catch { /* ignore */ }
+    if (p.dragging) api.dragEnd();
+    else if (!cancelled) {
+      clearTimeout(clickTimer);
+      clickTimer = setTimeout(() => api.petClicked(), 230);
+    }
+    if (e && !overPet(e.clientX, e.clientY) && !overBubble(e.clientX, e.clientY)) setIgnore(true);
+  }
+  petEl.addEventListener('pointerup', (e) => endPress(e, false));
+  petEl.addEventListener('pointercancel', (e) => endPress(e, true));
+  petEl.addEventListener('dblclick', (e) => {
+    if (!overPet(e.clientX, e.clientY)) return;
+    clearTimeout(clickTimer);
+    api.petDoubleClicked();
+  });
+  document.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    if (overPet(e.clientX, e.clientY)) api.petContextMenu();
+  });
+
+  // ---------- state & settings ----------
+  function applyFlip() {
+    // The rig faces right when walking; a custom image may face either way.
+    const facesLeft = !useRig && !!settings?.pet.facesLeft;
+    flip.classList.toggle('flipped', facesLeft ? state.dir === 1 : state.dir === -1);
+  }
+
+  function applySize() {
+    if (!settings) return;
+    const size = settings.pet.size;
+    rig.style.height = (size * RIG_RATIO) + 'px';
+    img.style.height = size + 'px';
+    // Step duration chosen so the planted foot moves backwards exactly as fast as the
+    // window moves forwards (main.js walkSpeed = size * (0.15 + 0.08 * speed) px/s).
+    const k = 0.15 + 0.08 * settings.pet.speed;
+    document.body.style.setProperty('--step', (0.154 / k).toFixed(3) + 's');
+    placeBubble();
+  }
+
+  function applySettings(s) {
+    const prevImage = settings ? settings.pet.image + '|' + settings.pet.customImage : null;
+    settings = s;
+    petEl.style.opacity = s.pet.opacity;
+    if ($('bSnooze')) $('bSnooze').textContent = 'Snooze ' + s.general.snoozeMinutes + 'm';
+    applySize();
+    applyFlip();
+    if (prevImage !== null && prevImage !== s.pet.image + '|' + s.pet.customImage) loadImage();
+  }
+
+  api.onSettings(applySettings);
+  api.onImageChanged(loadImage);
+  api.onPetState((st) => {
+    state = st;
+    document.body.dataset.mode = st.mode;
+    document.body.dataset.act = st.act || '';
+    applyFlip();
+  });
+
+  // ---------- bubble ----------
+  function placeBubble() {
+    if (!settings) return;
+    // Sit the bubble just above the penguin's head.
+    const petTop = window.innerHeight - 6 - settings.pet.size;
+    const top = Math.max(2, petTop - bubble.offsetHeight - 12);
+    bubble.style.top = top + 'px';
+  }
+
+  function renderBubble(b) {
+    bubbleData = b;
+    const isReminder = b.kind === 'reminder' || b.kind === 'ask';
+    bubble.classList.toggle('chat', !isReminder);
+    bubble.classList.toggle('urgent', !!b.urgent);
+    bubble.classList.toggle('heads', !!b.heads);
+    $('bHead').classList.toggle('hide', !isReminder);
+    $('bActions').classList.toggle('hide', !isReminder);
+    // Buttons: custom ones (e.g. Allow / Not now) or the usual Done / Snooze.
+    const buttons = Array.isArray(b.buttons) ? b.buttons
+      : [{ action: 'done', label: 'Done ✓', primary: true }, { action: 'snooze', label: 'Snooze', id: 'bSnooze' }];
+    $('bActions').replaceChildren(...buttons.map((x) => {
+      const el = document.createElement('button');
+      el.dataset.action = String(x.action);
+      el.textContent = String(x.label);
+      if (x.primary) el.className = 'primary';
+      if (x.id) el.id = x.id;
+      return el;
+    }));
+    $('bEmoji').textContent = b.emoji || '';
+    $('bTitle').textContent = b.title || '';
+    $('bText').textContent = b.text || '';
+    if (isReminder && b.snoozeMinutes && $('bSnooze')) $('bSnooze').textContent = 'Snooze ' + b.snoozeMinutes + 'm';
+    const p = b.progress;
+    $('bProgress').classList.toggle('hide', !p);
+    if (p) {
+      $('bBar').style.width = Math.min(100, (p.count / p.goal) * 100) + '%';
+      $('bCount').textContent = p.count + '/' + p.goal + ' today';
+    }
+    placeBubble();
+    bubble.classList.remove('hidden');
+  }
+  function hideBubble() {
+    bubbleData = null;
+    bubble.classList.add('hidden');
+  }
+  api.onBubble(renderBubble);
+  api.onBubbleHide(hideBubble);
+
+  bubble.addEventListener('click', (e) => {
+    if (!bubbleData) return;
+    const btn = e.target.closest('button');
+    if (btn && btn.dataset.action) { api.bubbleAction(bubbleData.id, btn.dataset.action); return; }
+    if (btn && btn.id === 'bClose') { api.bubbleAction(bubbleData.id, 'skip'); return; }
+    if (bubbleData.kind === 'chat') api.bubbleAction(bubbleData.id, 'dismiss');
+  });
+
+  // ---------- effects ----------
+  function particles(chars, count) {
+    const r = art.getBoundingClientRect();
+    for (let i = 0; i < count; i++) {
+      const s = document.createElement('span');
+      s.className = 'particle';
+      s.textContent = chars[i % chars.length];
+      s.style.left = (r.left + r.width * (0.15 + Math.random() * 0.7) - 7) + 'px';
+      s.style.top = (r.top + r.height * 0.1 + Math.random() * 12) + 'px';
+      s.style.setProperty('--dx', (Math.random() * 40 - 20) + 'px');
+      s.style.animationDelay = (i * 0.12) + 's';
+      document.body.appendChild(s);
+      setTimeout(() => s.remove(), 1500 + i * 120 + 100);
+    }
+  }
+
+  let audio = null;
+  function chirp() {
+    try {
+      audio = audio || new AudioContext();
+      const t = audio.currentTime;
+      [0, 0.13].forEach((d, i) => {
+        const o = audio.createOscillator(), g = audio.createGain();
+        o.type = 'sine';
+        o.frequency.setValueAtTime(900 + i * 220, t + d);
+        o.frequency.exponentialRampToValueAtTime(1500 + i * 300, t + d + 0.08);
+        g.gain.setValueAtTime(0.0001, t + d);
+        g.gain.exponentialRampToValueAtTime(0.12, t + d + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.11);
+        o.connect(g).connect(audio.destination);
+        o.start(t + d);
+        o.stop(t + d + 0.13);
+      });
+    } catch { /* audio unavailable */ }
+  }
+
+  // Hitting the taskbar or a screen edge: flatten, spring back, then stretch again.
+  function squash(p, side, sound) {
+    const art = document.getElementById('art');
+    if (!art.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const a = 1 + .35 * p, b = 1 - .38 * p;
+    const flat = side ? `scale(${b}, ${a})` : `scale(${a}, ${b})`;
+    art.animate([
+      { transform: flat, offset: .25 },
+      { transform: side ? 'scale(1.06, .95)' : 'scale(.94, 1.08)', offset: .7 },
+      { transform: 'scale(.9, 1.1)' }
+    ], { duration: 220 + 120 * p, easing: 'ease-out' });
+    if (sound && !side && p > .3) boing(p);
+  }
+
+  // A soft rubber-ball "boing", quieter on each smaller bounce.
+  function boing(p) {
+    try {
+      audio = audio || new AudioContext();
+      const t = audio.currentTime, o = audio.createOscillator(), g = audio.createGain();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(180, t);
+      o.frequency.exponentialRampToValueAtTime(420 + 200 * p, t + 0.12);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.09 * p, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+      o.connect(g).connect(audio.destination);
+      o.start(t); o.stop(t + 0.2);
+    } catch { /* audio unavailable */ }
+  }
+
+  api.onEffect((fx) => {
+    switch (fx.type) {
+      case 'hearts': particles(['💙', '❤️', '💖'], 4); break;
+      case 'sparkles': particles(['✨', '🎉', '⭐', '🏆'], 7); break;
+      case 'notes': particles(['🎵', '🎶'], 3); break;
+      case 'chirp': chirp(); break;
+      case 'squash': squash(fx.power || .5, fx.side, fx.sound); break;
+    }
+  });
+
+  // ---------- go ----------
+  loadImage().then(() => api.petReady());
+})();
+</script>
+</body>
+</html>

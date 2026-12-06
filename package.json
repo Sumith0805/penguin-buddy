@@ -1,0 +1,71 @@
+{
+  "name": "penguin-buddy",
+  "productName": "Penguin Buddy",
+  "version": "1.0.1",
+  "description": "A desktop penguin that makes sure busy people don't miss meals, water, meetings or calls, with a planner built in.",
+  "main": "main.js",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "build:web": "npm --prefix web run build",
+    "start": "npm run build:web && electron .",
+    "start:fast": "electron .",
+    "pack": "npm run build:web && electron-builder --win --dir",
+    "dist": "npm run build:web && electron-builder --win nsis",
+    "installer": "npm run build:web && electron-builder --win nsis",
+    "release": "node scripts/release.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.penguinbuddy.app",
+    "productName": "Penguin Buddy",
+    "files": [
+      "main.js",
+      "planner-link.js",
+      "calendar.js",
+      "preload.js",
+      "planner-preload.js",
+      "pet.html",
+      "settings.html",
+      "quick.html",
+      "assets/**/*",
+      "web/dist/**/*",
+      "!web/dist/downloads/**"
+    ],
+    "win": {
+      "target": "nsis",
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "Penguin Buddy",
+      "artifactName": "PenguinBuddySetup.${ext}"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "Sumith0805",
+        "repo": "penguin-buddy",
+        "releaseType": "release"
+      }
+    ]
+  },
+  "allowScripts": {
+    "electron@45.6.1": true
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Sumith0805/penguin-buddy.git"
+  }
+}

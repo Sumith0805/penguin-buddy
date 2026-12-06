@@ -1,0 +1,18 @@
+{
+  "name": "penguin-buddy-planner",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Penguin Buddy Planner: tasks, to-do lists, reminders, habits and focus timer with a live 3D scene.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --open",
+    "build": "vite build",
+    "preview": "vite preview --open"
+  },
+  "dependencies": {
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "vite": "^6.0.0"
+  }
+}

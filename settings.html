@@ -1,0 +1,754 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Penguin Buddy Settings</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f3f7fb; --panel: #ffffff; --panel2: #f7fafd; --text: #1c2738; --muted: #64728a;
+    --line: #dfe6f0; --accent: #2f7fe0; --accent-soft: #e3efff; --good: #1fa463; --warn: #d9822b; --danger: #d64545;
+    --radius: 12px; --shadow: 0 1px 2px rgba(20,40,80,.06), 0 4px 14px rgba(20,40,80,.05);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141c27; --panel: #1b2533; --panel2: #202c3c; --text: #e6edf6; --muted: #97a6bb;
+      --line: #2c3a4e; --accent: #5aa2ff; --accent-soft: #23395a; --shadow: none;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    font-family: 'Segoe UI', 'Segoe UI Emoji', system-ui, sans-serif; font-size: 14px;
+    background: var(--bg); color: var(--text);
+    display: grid; grid-template-columns: 210px 1fr; grid-template-rows: auto 1fr;
+  }
+  button, input, select, textarea { font: inherit; color: inherit; }
+
+  /* ---------- header ---------- */
+  header {
+    grid-column: 1 / -1; display: flex; align-items: center; gap: 12px;
+    padding: 12px 20px; background: var(--panel); border-bottom: 1px solid var(--line);
+  }
+  header img { width: 42px; height: 42px; object-fit: contain; }
+  header h1 { font-size: 18px; margin: 0; }
+  header .sub { color: var(--muted); font-size: 12.5px; }
+  header .spacer { flex: 1; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px;
+    font-size: 12.5px; font-weight: 600; background: #e2f6ec; color: #13774a;
+  }
+  .pill.paused { background: #fff1de; color: #9a5a12; }
+  .pill.quiet { background: #ebe6ff; color: #5a45b5; }
+  @media (prefers-color-scheme: dark) {
+    .pill { background: #173827; color: #7fdcae; }
+    .pill.paused { background: #3e2c14; color: #f3be7a; }
+    .pill.quiet { background: #2d2752; color: #bcb0ff; }
+  }
+  #saved { font-size: 12.5px; color: var(--good); opacity: 0; transition: opacity .3s; min-width: 60px; text-align: right; }
+  #saved.show { opacity: 1; }
+
+  /* ---------- nav ---------- */
+  nav { padding: 14px 10px; border-right: 1px solid var(--line); background: var(--panel); overflow: auto; }
+  nav button {
+    display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
+    padding: 9px 12px; margin-bottom: 3px; border: none; border-radius: 9px; background: transparent;
+    cursor: pointer; font-weight: 500;
+  }
+  nav button:hover { background: var(--panel2); }
+  nav button.active { background: var(--accent-soft); color: var(--accent); font-weight: 650; }
+  nav .ver { margin-top: 18px; padding: 0 12px; color: var(--muted); font-size: 12px; }
+
+  /* ---------- main ---------- */
+  main { overflow: auto; padding: 22px 26px 40px; }
+  section { display: none; max-width: 820px; }
+  section.active { display: block; }
+  h2 { font-size: 20px; margin: 0 0 4px; }
+  .lead { color: var(--muted); margin: 0 0 18px; }
+  h3 { font-size: 14px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 26px 0 10px; }
+
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+  .rows .row {
+    display: flex; align-items: center; gap: 16px; padding: 12px 16px; border-bottom: 1px solid var(--line);
+  }
+  .rows .row:last-child { border-bottom: none; }
+  .row .label { flex: 1; min-width: 0; }
+  .row .label b { display: block; font-weight: 600; }
+  .row .label small { color: var(--muted); font-size: 12.5px; }
+  .row .control { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+
+  input[type=text], input[type=number], input[type=time], select, textarea {
+    background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; outline: none;
+  }
+  input:focus, select:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  input[type=number] { width: 76px; }
+  input[type=range] { width: 180px; accent-color: var(--accent); }
+  textarea { width: 100%; resize: vertical; min-height: 58px; }
+  output { min-width: 44px; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+  /* toggle switch */
+  .switch { position: relative; width: 42px; height: 24px; flex-shrink: 0; }
+  .switch input { opacity: 0; width: 0; height: 0; position: absolute; }
+  .switch span {
+    position: absolute; inset: 0; background: #c5cfdd; border-radius: 999px; cursor: pointer; transition: background .2s;
+  }
+  .switch span::after {
+    content: ''; position: absolute; left: 3px; top: 3px; width: 18px; height: 18px; background: #fff;
+    border-radius: 50%; transition: transform .2s; box-shadow: 0 1px 2px rgba(0,0,0,.25);
+  }
+  .switch input:checked + span { background: var(--accent); }
+  .switch input:checked + span::after { transform: translateX(18px); }
+  .switch input:focus-visible + span { box-shadow: 0 0 0 3px var(--accent-soft); }
+
+  .btn {
+    border: 1px solid var(--line); background: var(--panel); border-radius: 9px; padding: 7px 13px; cursor: pointer;
+    font-weight: 600; white-space: nowrap;
+  }
+  .btn:hover { background: var(--panel2); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.primary:hover { filter: brightness(1.06); }
+  .btn.danger { color: var(--danger); }
+  .btn.small { padding: 4px 10px; font-size: 12.5px; }
+  .btn-row { display: flex; flex-wrap: wrap; gap: 8px; }
+  .planner-card { display: flex; align-items: center; gap: 12px; padding: 12px 14px; margin-bottom: 14px; }
+  .planner-card .pc-icon { font-size: 22px; }
+  .planner-card .pc-body { flex: 1; min-width: 0; }
+  .planner-card .pc-text { font-size: 12.5px; color: var(--muted, #667); margin-top: 2px; }
+  .planner-card.on { border-color: #34c38f; }
+  .planner-note { padding: 10px 12px; margin-bottom: 12px; font-size: 13px; }
+  .err { color: var(--danger); font-size: 12.5px; }
+
+  /* ---------- today ---------- */
+  .today-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+  .stat { padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
+  .stat .top { display: flex; align-items: center; gap: 10px; }
+  .stat .emoji { font-size: 26px; }
+  .stat .name { font-weight: 600; flex: 1; }
+  .stat .streak { font-size: 12px; color: var(--warn); font-weight: 600; }
+  .stat .count { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .stat .count small { font-size: 14px; color: var(--muted); font-weight: 500; }
+  .stat .bar { height: 8px; background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .stat .bar i { display: block; height: 100%; background: linear-gradient(90deg, #4fb3ff, var(--accent)); }
+  .stat .bar i.done { background: linear-gradient(90deg, #34c77b, var(--good)); }
+  .stat .bottom { display: flex; align-items: center; gap: 8px; }
+  .stat .bottom .spacer { flex: 1; }
+  .stat .next { color: var(--muted); font-size: 12px; }
+  .round { width: 32px; height: 32px; border-radius: 50%; padding: 0; font-size: 18px; line-height: 1; }
+
+  table.history { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.history th, table.history td { padding: 8px 10px; text-align: center; border-bottom: 1px solid var(--line); }
+  table.history th:first-child, table.history td:first-child { text-align: left; }
+  table.history th { color: var(--muted); font-weight: 600; font-size: 12px; }
+  table.history td.hit { color: var(--good); font-weight: 700; }
+  table.history td.zero { color: var(--muted); opacity: .5; }
+  table.history tr:last-child td { border-bottom: none; }
+
+  /* ---------- reminders ---------- */
+  .rem { margin-bottom: 12px; }
+  .rem.off { opacity: .62; }
+  .rem-head { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  .rem-head .emoji-in { width: 48px; text-align: center; font-size: 18px; padding: 4px; }
+  .rem-head .title-in { flex: 1; font-weight: 600; }
+  .rem-body { padding: 12px 14px 14px; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px 18px; }
+  .field { display: flex; flex-direction: column; gap: 5px; }
+  .field > span { font-size: 12px; color: var(--muted); font-weight: 600; }
+  .field .inline { display: flex; align-items: center; gap: 6px; }
+  .field.wide { grid-column: 1 / -1; }
+  .rem[data-type="interval"] .only-daily, .rem[data-type="daily"] .only-interval { display: none; }
+  .days { display: flex; gap: 4px; }
+  .days button {
+    width: 32px; height: 30px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel2);
+    cursor: pointer; font-size: 12px; font-weight: 600; color: var(--muted);
+  }
+  .days button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  /* ---------- pet ---------- */
+  .pet-preview { display: flex; align-items: center; gap: 18px; padding: 16px; }
+  .pet-preview .imgbox {
+    width: 120px; height: 120px; border-radius: 12px; display: grid; place-items: center;
+    background: repeating-conic-gradient(var(--panel2) 0% 25%, var(--panel) 0% 50%) 50% / 16px 16px; border: 1px solid var(--line);
+  }
+  .pet-preview img { max-width: 104px; max-height: 104px; }
+  .note { color: var(--muted); font-size: 12.5px; }
+  kbd { background: var(--panel2); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; padding: 1px 6px; font-size: 12px; }
+</style>
+</head>
+<body>
+  <header>
+    <img id="avatar" alt="">
+    <div>
+      <h1>Penguin settings</h1>
+      <div class="sub" id="headerSub">Your desktop friend</div>
+    </div>
+    <div class="spacer"></div>
+    <span class="pill" id="statusPill">● Reminders active</span>
+    <span id="saved">Saved ✓</span>
+  </header>
+
+  <nav>
+    <!-- Today and Reminders now live in the Penguin Buddy window (the planner). -->
+    <button data-tab="today" hidden>📊 Today</button>
+    <button data-tab="reminders" hidden>⏰ Reminders</button>
+    <button data-tab="pet" class="active">🐧 Pet</button>
+    <button data-tab="fun">🎉 Fun</button>
+    <button data-tab="general">⚙️ General</button>
+    <div class="ver" id="ver"></div>
+  </nav>
+
+  <main>
+    <!-- ================= TODAY ================= -->
+    <section id="tab-today">
+      <div class="card planner-card" id="plannerCard">
+        <div class="pc-icon">🔗</div>
+        <div class="pc-body"><b id="pcTitle">Planner</b><div class="pc-text" id="pcText"></div></div>
+        <button class="btn small" id="pcUnlink" hidden>Unlink</button>
+      </div>
+      <h2 id="todayTitle">Today</h2>
+      <p class="lead">Your healthy habits today. Tap <b>+</b> when you do something without being reminded.</p>
+      <div class="today-grid" id="todayGrid"></div>
+
+      <h3>Last 7 days</h3>
+      <div class="card" style="overflow:auto"><table class="history" id="history"></table></div>
+
+      <h3>Quick actions</h3>
+      <div class="btn-row">
+        <button class="btn" data-pause="30">⏸ Pause 30 min</button>
+        <button class="btn" data-pause="60">⏸ Pause 1 hour</button>
+        <button class="btn" data-pause="-1">⏸ Pause until I resume</button>
+        <button class="btn primary" id="resumeBtn">▶ Resume reminders</button>
+        <button class="btn" id="bringHere1">📍 Bring penguin here</button>
+      </div>
+    </section>
+
+    <!-- ================= REMINDERS ================= -->
+    <section id="tab-reminders">
+      <h2>Reminders</h2>
+      <p class="lead"><b>Interval</b> reminders repeat every few minutes within their active hours. <b>Daily</b> reminders fire once at a set time. Quiet hours mute everything.</p>
+      <div class="card planner-note" id="plannerNote" hidden>🔗 Linked to your <b>Penguin Buddy Planner</b>: the penguin shows the planner's reminders and timed tasks instead of these. Manage reminders in the planner. They come back here if you unlink.</div>
+      <div id="reminderList"></div>
+      <div class="btn-row" style="margin-top:6px">
+        <button class="btn primary" id="addReminder">＋ Add reminder</button>
+        <button class="btn" id="restoreReminders">↺ Restore missing default reminders</button>
+      </div>
+    </section>
+
+    <!-- ================= PET ================= -->
+    <section id="tab-pet" class="active">
+      <h2>Pet</h2>
+      <p class="lead">Drag the penguin and let go to watch it bounce, click it, double-click to open Penguin Buddy, right-click for a menu. Reminders, meetings and your calendar are set up in the Penguin Buddy window.</p>
+
+      <div class="card pet-preview">
+        <div class="imgbox"><img id="petPreview" alt="Pet preview"></div>
+        <div style="flex:1">
+          <div class="row" style="padding:0 0 10px">
+            <div class="field" style="max-width:280px">
+              <span>Pet name</span>
+              <input type="text" data-k="petName" maxlength="30">
+            </div>
+          </div>
+          <div class="btn-row">
+            <button class="btn" id="chooseImage">🖼 Choose image…</button>
+            <button class="btn" id="resetImage">Use default image</button>
+            <button class="btn" id="bringHere2">📍 Bring penguin here</button>
+          </div>
+          <p class="note" id="imageNote" style="margin:10px 0 0"></p>
+        </div>
+      </div>
+
+      <h3>Behavior</h3>
+      <div class="card rows">
+        <div class="row"><div class="label"><b>Show penguin</b><small>Shortcut: <kbd id="kbdShortcut"></kbd></small></div>
+          <div class="control"><label class="switch"><input type="checkbox" data-k="pet.visible"><span></span></label></div></div>
+        <div class="row"><div class="label"><b>Walk around on its own</b><small>Pauses while you hover over it or a reminder is showing</small></div>
+          <div class="control"><label class="switch"><input type="checkbox" data-k="pet.walking"><span></span></label></div></div>
+        <div class="row"><div class="label"><b>Where it walks</b></div>
+          <div class="control"><select data-k="pet.roam">
+            <option value="bottom">Along the taskbar</option>
+            <option value="free">Anywhere on screen</option>
+          </select></div></div>
+        <div class="row"><div class="label"><b>Walking speed</b></div>
+          <div class="control"><input type="range" min="1" max="5" step="1" data-k="pet.speed"><output data-for="pet.speed"></output></div></div>
+        <div class="row"><div class="label"><b>Bounces when dropped</b><small>Drop or throw it and it bounces like a ball onto the taskbar</small></div>
+          <div class="control"><label class="switch"><input type="checkbox" data-k="pet.gravity"><span></span></label></div></div>
+        <div class="row"><div class="label"><b>Sleeps during quiet hours</b></div>
+          <div class="control"><label class="switch"><input type="checkbox" data-k="pet.sleepInQuietHours"><span></span></label></div></div>
+        <div class="row"><div class="label"><b>Reacts when clicked</b></div>
+          <div class="control"><label class="switch"><input type="checkbox" data-k="pet.reactToClicks"><span></span></label></div></div>
+      </div>
+
+      <h3>Appearance</h3>
+      <div class="card rows">
+        <div class="row"><div class="label"><b>Size</b></div>
+          <div class="control"><input type="range" min="36" max="150" step="2" data-k="pet.size"><output data-for="pet.size" data-suffix="px"></output></div></div>
+        <div class="row"><div class="label"><b>Opacity</b></div>
+          <div class="control"><input type="range" min="0.3" max="1" step="0.05" data-k="pet.opacity"><output data-for="pet.opacity" data-pct></output></div></div>
+        <div class="row"><div class="label"><b>My image faces left</b><small>Turn on if the penguin walks backwards</small></div>
+          <div class="control"><label class="switch"><input type="checkbox" data-k="pet.facesLeft"><span></span></label></div></div>
+        <div class="row"><div class="label"><b>Ground offset</b><small>Increase if your image has empty space under the feet</small></div>
+          <div class="control"><input type="range" min="-60" max="60" step="2" data-k="pet.groundOffset"><output data-for="pet.groundOffset" data-suffix="px"></output></div></div>
+      </div>
+    </section>
+
+    <!-- ================= FUN ================= -->
+    <section id="tab-fun">
+      <h2>Fun</h2>
+      <p class="lead">Every now and then the penguin says something to brighten your day.</p>
+      <div class="card rows">
+        <div class="row"><div class="label"><b>Chat every</b><small>Set to 0 to turn random chatter off</small></div>
+          <div class="control"><input type="number" min="0" max="240" data-k="fun.chatterMinutes"> minutes</div></div>
+        <div class="row"><div class="label"><b>Jokes</b></div>
+          <div class="control"><button class="btn small" data-say="jokes">Try one</button><label class="switch"><input type="checkbox" data-k="fun.jokes"><span></span></label></div></div>
+        <div class="row"><div class="label"><b>Penguin &amp; health facts</b></div>
+          <div class="control"><button class="btn small" data-say="facts">Try one</button><label class="switch"><input type="checkbox" data-k="fun.facts"><span></span></label></div></div>
+        <div class="row"><div class="label"><b>Compliments</b></div>
+          <div class="control"><button class="btn small" data-say="compliments">Try one</button><label class="switch"><input type="checkbox" data-k="fun.compliments"><span></span></label></div></div>
+        <div class="row"><div class="label"><b>Motivation</b></div>
+          <div class="control"><button class="btn small" data-say="motivation">Try one</button><label class="switch"><input type="checkbox" data-k="fun.motivation"><span></span></label></div></div>
+      </div>
+    </section>
+
+    <!-- ================= GENERAL ================= -->
+    <section id="tab-general">
+      <h2>General</h2>
+      <p class="lead">Startup, sounds, notifications and quiet hours.</p>
+      <div class="card rows">
+        <div class="row"><div class="label"><b>Start with Windows</b></div>
+          <div class="control"><label class="switch"><input type="checkbox" data-k="general.launchAtStartup"><span></span></label></div></div>
+        <div class="row"><div class="label"><b>Sound</b><small>A soft chirp when a reminder appears</small></div>
+          <div class="control"><label class="switch"><input type="checkbox" data-k="general.sound"><span></span></label></div></div>
+        <div class="row"><div class="label"><b>Windows notifications too</b><small>Always used when the penguin is hidden</small></div>
+          <div class="control"><label class="switch"><input type="checkbox" data-k="general.notifications"><span></span></label></div></div>
+        <div class="row"><div class="label"><b>Snooze length</b></div>
+          <div class="control"><input type="number" min="1" max="240" data-k="general.snoozeMinutes"> minutes</div></div>
+        <div class="row"><div class="label"><b>Reminder bubble stays for</b><small>Then it hides and the reminder is rescheduled</small></div>
+          <div class="control"><input type="number" min="1" max="60" data-k="general.bubbleTimeoutMin"> minutes</div></div>
+        <div class="row"><div class="label"><b>Hold reminders while I'm away</b><small>If there is no mouse or keyboard input for this long</small></div>
+          <div class="control"><input type="number" min="1" max="60" data-k="general.idleMinutes"> min
+            <label class="switch"><input type="checkbox" data-k="general.skipWhenIdle"><span></span></label></div></div>
+        <div class="row"><div class="label"><b>Show / hide shortcut</b><small>For example CommandOrControl+Alt+P. Leave empty to turn off.</small>
+            <div class="err" id="shortcutErr"></div></div>
+          <div class="control"><input type="text" data-k="general.shortcut" style="width:220px"></div></div>
+      </div>
+
+      <h3>Quiet hours</h3>
+      <div class="card rows">
+        <div class="row"><div class="label"><b>Enable quiet hours</b><small>No reminders or chatter, and the penguin naps</small></div>
+          <div class="control"><label class="switch"><input type="checkbox" data-k="quietHours.enabled"><span></span></label></div></div>
+        <div class="row"><div class="label"><b>From / to</b></div>
+          <div class="control"><input type="time" data-k="quietHours.start"> to <input type="time" data-k="quietHours.end"></div></div>
+      </div>
+
+      <h3>Data</h3>
+      <div class="btn-row">
+        <button class="btn" id="openData">📁 Open data folder</button>
+        <button class="btn" id="clearToday">Clear today's counts</button>
+        <button class="btn danger" id="resetAll">Reset all settings</button>
+      </div>
+    </section>
+  </main>
+
+<script>
+(() => {
+  'use strict';
+  const api = window.buddy;
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const DAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+  const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+  let S = null;          // working copy of settings
+  let stats = { days: {}, fired: {} };
+  let status = { pausedUntil: 0, quiet: false };
+  let defaultReminders = [];
+
+  // ---------- helpers ----------
+  function h(tag, attrs = {}, ...kids) {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (v === undefined || v === null || v === false) continue;
+      if (k === 'class') el.className = v;
+      else if (k === 'text') el.textContent = v;
+      else if (k === 'value') el.value = v;
+      else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+      else if (k in el && typeof v !== 'string') el[k] = v;
+      else el.setAttribute(k, v === true ? '' : v);
+    }
+    for (const kid of kids.flat()) if (kid !== null && kid !== undefined) el.append(kid);
+    return el;
+  }
+  const getPath = (o, p) => p.split('.').reduce((a, k) => (a == null ? a : a[k]), o);
+  function setPath(o, p, v) {
+    const ks = p.split('.');
+    let a = o;
+    for (let i = 0; i < ks.length - 1; i++) a = a[ks[i]];
+    a[ks[ks.length - 1]] = v;
+  }
+  function dayKey(d) {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+  const countOn = (key, id) => stats.days[key]?.[id] || 0;
+  const fmtTime = (ms) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+
+  // ---------- saving ----------
+  let saveTimer = null;
+  let savedTimer = null;
+  function scheduleSave() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveNow, 400);
+  }
+  async function saveNow() {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    const res = await api.saveSettings(S);
+    if (!res) return;
+    $('#shortcutErr').textContent = res.shortcutOk ? '' : "Couldn't register that shortcut. It may be invalid or used by another app.";
+    $('#saved').classList.add('show');
+    clearTimeout(savedTimer);
+    savedTimer = setTimeout(() => $('#saved').classList.remove('show'), 1400);
+    renderHeader();
+  }
+  async function flushSave() { if (saveTimer) await saveNow(); }
+
+  // ---------- tabs ----------
+  function showTab(name) {
+    if (!$('#tab-' + name) || name === 'today' || name === 'reminders') name = 'pet';
+    $$('nav button').forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
+    $$('main section').forEach((s) => s.classList.toggle('active', s.id === 'tab-' + name));
+    if (name === 'today') renderToday();
+  }
+  $$('nav button').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
+
+  // ---------- simple bound fields ----------
+  function updateOutputs() {
+    $$('output[data-for]').forEach((o) => {
+      const v = getPath(S, o.dataset.for);
+      o.textContent = o.hasAttribute('data-pct') ? Math.round(v * 100) + '%' : v + (o.dataset.suffix || '');
+    });
+    $('#kbdShortcut').textContent = S.general.shortcut || 'off';
+  }
+
+  function fillForm() {
+    $$('[data-k]').forEach((el) => {
+      if (el === document.activeElement && el.type !== 'checkbox') return;
+      const v = getPath(S, el.dataset.k);
+      if (el.type === 'checkbox') el.checked = !!v;
+      else el.value = v;
+    });
+    updateOutputs();
+  }
+
+  function readField(el) {
+    if (el.type === 'checkbox') return el.checked;
+    if (el.type === 'number' || el.type === 'range') {
+      const n = Number(el.value);
+      return Number.isFinite(n) ? n : getPath(S, el.dataset.k);
+    }
+    return el.value;
+  }
+
+  $$('[data-k]').forEach((el) => {
+    const evt = el.type === 'checkbox' || el.tagName === 'SELECT' || el.type === 'time' ? 'change' : 'input';
+    el.addEventListener(evt, () => {
+      if (el.type === 'time' && !el.value) return;
+      setPath(S, el.dataset.k, readField(el));
+      updateOutputs();
+      if (el.dataset.k === 'petName') renderHeader();
+      scheduleSave();
+    });
+  });
+
+  // ---------- header / status ----------
+  function renderHeader() {
+    $('#headerSub').textContent = `${S.petName} is keeping you company`;
+    const pill = $('#statusPill');
+    pill.classList.remove('paused', 'quiet');
+    if (status.pausedUntil) {
+      pill.classList.add('paused');
+      pill.textContent = status.pausedUntil === -1 ? '⏸ Reminders paused' : `⏸ Paused until ${fmtTime(status.pausedUntil)}`;
+    } else if (status.quiet && S.quietHours.enabled) {
+      pill.classList.add('quiet');
+      pill.textContent = '🌙 Quiet hours';
+    } else {
+      pill.textContent = '● Reminders active';
+    }
+    $('#resumeBtn').disabled = !status.pausedUntil;
+    $('#resumeBtn').style.opacity = status.pausedUntil ? 1 : 0.5;
+  }
+
+  async function loadAvatar() {
+    const { src } = await api.getPetImage();
+    $('#avatar').src = src;
+    $('#petPreview').src = src;
+  }
+
+  function renderImageNote(hasAsset) {
+    const note = $('#imageNote');
+    if (S.pet.image === 'custom') note.textContent = 'Using your custom image.';
+    else if (hasAsset) note.textContent = 'Using assets/penguin.png.';
+    else note.textContent = 'assets/penguin.png not found, so a built-in penguin is drawn instead. Add the file or choose an image.';
+  }
+
+  // ---------- today ----------
+  function streakFor(r) {
+    if (!r.goal) return 0;
+    const d = new Date();
+    let streak = 0;
+    // Today counts if the goal is already met; otherwise start from yesterday.
+    if (countOn(dayKey(d), r.id) < r.goal) d.setDate(d.getDate() - 1);
+    for (let i = 0; i < 60; i++) {
+      if (countOn(dayKey(d), r.id) >= r.goal) { streak++; d.setDate(d.getDate() - 1); }
+      else break;
+    }
+    return streak;
+  }
+
+  function renderToday() {
+    const today = dayKey(new Date());
+    $('#todayTitle').textContent = 'Today, ' + new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
+    const grid = $('#todayGrid');
+    grid.replaceChildren();
+    const list = S.reminders.filter((r) => r.enabled);
+    if (!list.length) {
+      grid.append(h('div', { class: 'card stat' }, h('div', { text: 'No reminders are turned on. Open the Reminders tab to turn some on.' })));
+    }
+    for (const r of list) {
+      const n = countOn(today, r.id);
+      const streak = streakFor(r);
+      const pct = r.goal ? Math.min(100, (n / r.goal) * 100) : 0;
+      const when = r.type === 'daily' ? `Daily at ${r.at}` : `Every ${r.every} min, ${r.from}–${r.to}`;
+      grid.append(h('div', { class: 'card stat' },
+        h('div', { class: 'top' },
+          h('span', { class: 'emoji', text: r.emoji }),
+          h('span', { class: 'name', text: r.title }),
+          streak > 1 ? h('span', { class: 'streak', text: `🔥 ${streak}-day streak` }) : null),
+        h('div', { class: 'count' }, String(n), r.goal ? h('small', { text: ` / ${r.goal}` }) : h('small', { text: n === 1 ? ' time' : ' times' })),
+        r.goal ? h('div', { class: 'bar' }, h('i', { class: n >= r.goal ? 'done' : '', style: `width:${pct}%` })) : null,
+        h('div', { class: 'bottom' },
+          h('span', { class: 'next', text: when }),
+          h('span', { class: 'spacer' }),
+          h('button', { class: 'btn round', title: 'Remove one', text: '−', onclick: () => api.adjustStat(r.id, -1) }),
+          h('button', { class: 'btn round primary', title: 'I did it!', text: '+', onclick: () => api.adjustStat(r.id, 1) }))
+      ));
+    }
+    renderHistory(list);
+  }
+
+  function renderHistory(list) {
+    const days = [];
+    const d = new Date();
+    for (let i = 6; i >= 0; i--) { const x = new Date(d); x.setDate(d.getDate() - i); days.push(x); }
+    const table = $('#history');
+    table.replaceChildren(
+      h('tr', {}, h('th', { text: 'Habit' }), days.map((x, i) => h('th', { text: i === 6 ? 'Today' : DAY_NAMES[x.getDay()] + ' ' + x.getDate() })))
+    );
+    for (const r of list) {
+      table.append(h('tr', {},
+        h('td', { text: `${r.emoji} ${r.title}` }),
+        days.map((x) => {
+          const n = countOn(dayKey(x), r.id);
+          return h('td', { class: n === 0 ? 'zero' : (r.goal && n >= r.goal ? 'hit' : ''), text: String(n) });
+        })));
+    }
+    if (!list.length) table.append(h('tr', {}, h('td', { colspan: '8', text: 'Nothing to show yet.' })));
+  }
+
+  // ---------- reminders ----------
+  function findRem(id) { return S.reminders.find((r) => r.id === id); }
+
+  function reminderCard(r) {
+    const card = h('div', { class: 'card rem' + (r.enabled ? '' : ' off'), 'data-id': r.id, 'data-type': r.type });
+    const upd = (fn) => { fn(findRem(r.id)); scheduleSave(); };
+
+    const toggle = h('label', { class: 'switch', title: 'On / off' },
+      h('input', { type: 'checkbox', checked: r.enabled, onchange: (e) => upd((x) => { x.enabled = e.target.checked; card.classList.toggle('off', !x.enabled); }) }),
+      h('span'));
+
+    const head = h('div', { class: 'rem-head' },
+      toggle,
+      h('input', { type: 'text', class: 'emoji-in', value: r.emoji, maxlength: '8', title: 'Emoji', oninput: (e) => upd((x) => { x.emoji = e.target.value; }) }),
+      h('input', { type: 'text', class: 'title-in', value: r.title, maxlength: '60', placeholder: 'Title', oninput: (e) => upd((x) => { x.title = e.target.value; }) }),
+      h('button', { class: 'btn small', text: '▶ Test', title: 'Show this reminder now', onclick: async () => { await flushSave(); api.testReminder(r.id); } }),
+      h('button', { class: 'btn small danger', text: 'Delete', onclick: () => {
+        if (!confirm(`Delete the reminder "${findRem(r.id).title}"?`)) return;
+        S.reminders = S.reminders.filter((x) => x.id !== r.id);
+        card.remove();
+        scheduleSave();
+      } })
+    );
+
+    const days = h('div', { class: 'days' }, DAY_LETTERS.map((L, i) => h('button', {
+      class: r.days.includes(i) ? 'on' : '', text: L, title: DAY_NAMES[i],
+      onclick: (e) => upd((x) => {
+        const set = new Set(x.days);
+        if (set.has(i)) set.delete(i); else set.add(i);
+        x.days = [...set].sort();
+        e.target.classList.toggle('on', set.has(i));
+      })
+    })));
+
+    const body = h('div', { class: 'rem-body' },
+      h('label', { class: 'field' }, h('span', { text: 'Type' }),
+        h('select', { onchange: (e) => upd((x) => { x.type = e.target.value; card.dataset.type = x.type; }) },
+          h('option', { value: 'interval', text: 'Repeat every…', selected: r.type === 'interval' }),
+          h('option', { value: 'daily', text: 'Once a day at…', selected: r.type === 'daily' }))),
+      h('label', { class: 'field only-interval' }, h('span', { text: 'Every' }),
+        h('div', { class: 'inline' },
+          h('input', { type: 'number', min: '1', max: '1440', value: String(r.every), oninput: (e) => {
+            const n = Math.round(Number(e.target.value));
+            if (n >= 1) upd((x) => { x.every = Math.min(1440, n); });
+          } }), 'minutes')),
+      h('label', { class: 'field only-interval' }, h('span', { text: 'Active between' }),
+        h('div', { class: 'inline' },
+          h('input', { type: 'time', value: r.from, onchange: (e) => e.target.value && upd((x) => { x.from = e.target.value; }) }), 'and',
+          h('input', { type: 'time', value: r.to, onchange: (e) => e.target.value && upd((x) => { x.to = e.target.value; }) }))),
+      h('label', { class: 'field only-daily' }, h('span', { text: 'At' }),
+        h('input', { type: 'time', value: r.at, onchange: (e) => e.target.value && upd((x) => { x.at = e.target.value; }) })),
+      h('div', { class: 'field' }, h('span', { text: 'Days' }), days),
+      h('label', { class: 'field' }, h('span', { text: 'Daily goal (0 = none)' }),
+        h('input', { type: 'number', min: '0', max: '50', value: String(r.goal), oninput: (e) => {
+          const n = Math.round(Number(e.target.value));
+          if (n >= 0) upd((x) => { x.goal = Math.min(50, n); });
+        } })),
+      h('label', { class: 'field wide' }, h('span', { text: 'Messages (one per line, picked at random)' }),
+        h('textarea', { rows: '3', value: r.messages.join('\n'), oninput: (e) => upd((x) => {
+          x.messages = e.target.value.split('\n').map((m) => m.trim()).filter(Boolean);
+        }) }))
+    );
+
+    card.append(head, body);
+    return card;
+  }
+
+  function renderReminders() {
+    const list = $('#reminderList');
+    list.replaceChildren(...S.reminders.map(reminderCard));
+  }
+
+  $('#addReminder').addEventListener('click', () => {
+    const r = {
+      id: 'r' + Date.now().toString(36), emoji: '⏰', title: 'New reminder', type: 'interval', every: 60,
+      at: '09:00', from: '09:00', to: '21:00', days: [0, 1, 2, 3, 4, 5, 6], goal: 0, enabled: true,
+      messages: ['Time for your reminder!']
+    };
+    S.reminders.push(r);
+    const card = reminderCard(r);
+    $('#reminderList').append(card);
+    card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    $('.title-in', card).select();
+    scheduleSave();
+  });
+
+  $('#restoreReminders').addEventListener('click', () => {
+    const have = new Set(S.reminders.map((r) => r.id));
+    const missing = defaultReminders.filter((r) => !have.has(r.id));
+    if (!missing.length) { alert('All default reminders are already in your list.'); return; }
+    S.reminders.push(...JSON.parse(JSON.stringify(missing)));
+    renderReminders();
+    scheduleSave();
+  });
+
+  // ---------- buttons ----------
+  $$('[data-pause]').forEach((b) => b.addEventListener('click', async () => {
+    status = await api.pause(Number(b.dataset.pause)) || status;
+    renderHeader();
+  }));
+  $('#resumeBtn').addEventListener('click', async () => { status = await api.resume() || status; renderHeader(); });
+  $('#bringHere1').addEventListener('click', () => api.bringPetHere());
+  $('#bringHere2').addEventListener('click', () => api.bringPetHere());
+  $$('[data-say]').forEach((b) => b.addEventListener('click', () => api.sayNow(b.dataset.say)));
+
+  $('#chooseImage').addEventListener('click', async () => {
+    await flushSave();
+    const res = await api.choosePetImage();
+    if (!res) return;
+    S.pet.image = res.settings.pet.image;
+    S.pet.customImage = res.settings.pet.customImage;
+    renderImageNote(hasAsset);
+    loadAvatar();
+  });
+  $('#resetImage').addEventListener('click', async () => {
+    await flushSave();
+    const res = await api.resetPetImage();
+    if (!res) return;
+    S.pet.image = res.settings.pet.image;
+    renderImageNote(hasAsset);
+    loadAvatar();
+  });
+
+  $('#openData').addEventListener('click', () => api.openDataFolder());
+  $('#clearToday').addEventListener('click', async () => {
+    if (!confirm("Clear all of today's counts?")) return;
+    stats = await api.clearToday() || stats;
+    renderToday();
+  });
+  $('#resetAll').addEventListener('click', async () => {
+    if (!confirm('Reset all settings and reminders to their defaults? Your history is kept.')) return;
+    clearTimeout(saveTimer); saveTimer = null;
+    const res = await api.resetSettings();
+    if (!res) return;
+    S = res.settings;
+    fillForm(); renderReminders(); renderToday(); renderHeader(); renderImageNote(hasAsset); loadAvatar();
+  });
+
+  // ---------- live updates from the main process ----------
+  api.onStats((s) => { stats = s; if ($('#tab-today').classList.contains('active')) renderToday(); });
+  api.onStatus((st) => { status = st; renderHeader(); });
+
+  // ---------- planner link ----------
+  function renderPlanner(p) {
+    if (!p) return;
+    const card = document.getElementById('plannerCard');
+    card.classList.toggle('on', !!p.linked);
+    document.getElementById('pcTitle').textContent = p.linked ? (p.alive ? 'Linked to your planner (open now)' : 'Linked to your planner') : 'Not linked to a planner';
+    document.getElementById('pcText').textContent = !p.listening
+      ? (p.error ? 'Planner link is off: ' + p.error : 'Starting…')
+      : p.linked
+        ? 'Reminders, tasks and focus sessions come from Penguin Buddy Planner' + (p.user ? ' (' + p.user + ')' : '') + '.'
+        : 'Open Penguin Buddy Planner, go to Desktop buddy and click Connect.';
+    document.getElementById('pcUnlink').hidden = !p.paired;
+    document.getElementById('plannerNote').hidden = !p.linked;
+  }
+  document.getElementById('pcUnlink').addEventListener('click', async () => {
+    if (!confirm('Unlink the planner? The penguin goes back to its own reminders.')) return;
+    await api.plannerUnlink();
+    renderPlanner(await api.plannerStatus());
+  });
+  api.onPlanner(renderPlanner);
+  api.plannerStatus().then(renderPlanner);
+  api.onGoto((tab) => showTab(tab));
+  api.onSettings((ns) => {
+    if (!S) return;
+    // Only copy fields that can change outside this window (tray / pet menu), so typing is never interrupted.
+    S.pet.visible = ns.pet.visible;
+    S.pet.walking = ns.pet.walking;
+    S.pet.image = ns.pet.image;
+    S.pet.customImage = ns.pet.customImage;
+    fillForm();
+  });
+
+  // Make sure pending edits are saved when the window closes.
+  window.addEventListener('beforeunload', () => { if (saveTimer) api.saveSettings(S); });
+
+  // ---------- init ----------
+  let hasAsset = false;
+  (async () => {
+    const all = await api.getAll();
+    S = all.settings;
+    stats = all.stats;
+    status = all.status;
+    defaultReminders = all.defaultReminders;
+    hasAsset = all.hasAssetImage;
+    $('#ver').textContent = 'Version ' + all.version;
+    if (!all.shortcutOk) $('#shortcutErr').textContent = "Couldn't register that shortcut. It may be used by another app.";
+    fillForm();
+    renderReminders();
+    renderHeader();
+    renderImageNote(hasAsset);
+    loadAvatar();
+    showTab((location.hash || '#pet').slice(1));
+  })();
+})();
+</script>
+</body>
+</html>
