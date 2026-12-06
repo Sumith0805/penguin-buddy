@@ -19,5 +19,9 @@ run('git push origin HEAD');
 run(`git push origin ${tag}`);
 
 run('npm run build:web');
-run('npx electron-builder --win nsis --publish always', { GH_TOKEN: token });
+run('npx electron-builder --win nsis --publish never');
+// Upload in one step (electron-builder's own parallel uploads can race to create the release).
+// latest.yml is what installed apps read to find the update.
+const files = ['dist/PenguinBuddySetup.exe', 'dist/PenguinBuddySetup.exe.blockmap', 'dist/latest.yml'].join(' ');
+run(`gh release create ${tag} ${files} --verify-tag --title ${version} --notes "Penguin Buddy ${version}"`, { GH_TOKEN: token });
 console.log(`Done. Version ${version} is live: installed apps will update on their own.`);
