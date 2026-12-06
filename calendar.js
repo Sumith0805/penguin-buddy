@@ -319,7 +319,13 @@ function createCalendar({ userDir, fetchText, onFire, isQuiet, getLead, onChange
           .map(({ id, title, start, end, allDay, where, join }) => ({ id, title, start, end, allDay, where, join: !!join }))
       };
     },
-    joinLink(id) { return state.events.find((e) => e.id === id)?.join || ''; }
+    joinLink(id) { return state.events.find((e) => e.id === id)?.join || ''; },
+    /** The (timed) event happening right now, if any. */
+    current(skip) {
+      if (!state.url) return null;
+      const now = Date.now();
+      return state.events.find((e) => !e.allDay && e.start <= now && now < e.end && e.id !== skip) || null;
+    }
   };
 }
 

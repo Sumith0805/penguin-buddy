@@ -6,7 +6,7 @@ const {
 } = require('electron');
 const path = require('path');
 const fs = require('fs');
-const { createPlannerLink } = require('./planner-link');
+const { createPlannerLink, isMeeting } = require('./planner-link');
 const { createCalendar } = require('./calendar');
 
 const PROTOCOL = 'penguin-buddy';   // older builds registered penguin-buddy:// links; still handled if one arrives
@@ -166,6 +166,8 @@ const DEFAULTS = {
     bubbleTimeoutMin: 3,        // reminder bubble auto-hides after N minutes
     skipWhenIdle: true,         // hold reminders while you're away
     idleMinutes: 5,
+    smartTiming: true,          // everyday reminders wait for a pause in your typing (max 10 min)
+    gentle: true,               // everyday reminders: wave first, then the bubble, then a chirp
     shortcut: 'CommandOrControl+Alt+P',
     quickAddShortcut: 'CommandOrControl+Alt+N'
   },
@@ -671,7 +673,12 @@ const pet = {
   peekUntil: 0,          // peeking in from the screen edge
   lastBounds: '',
   lastSent: '',
-  topTick: 0
+  topTick: 0,
+  face: '',              // expression: '' | 'sleepy' | 'worried' | 'thirsty' | 'perky'
+  mood: '',              // from your day: 'thirsty' (behind on water) | 'perky' (on track)
+  meeting: false,        // in a meeting: quiet, with a little sign
+  worryUntil: 0,         // a meeting starts soon
+  lookKey: ''
 };
 
 const ONE_SHOT = new Set(['land', 'jump', 'dance', 'happy', 'alert', 'look']);
@@ -689,10 +696,10 @@ function limits(wa) {
 const speedPx = () => settings.pet.size * (0.15 + 0.08 * settings.pet.speed) * (TICK_MS / 1000);
 
 function sendState(force) {
-  const key = `${pet.mode}|${pet.dir}|${pet.act}`;
+  const key = `${pet.mode}|${pet.dir}|${pet.act}|${pet.face}|${pet.meeting}`;
   if (!force && key === pet.lastSent) return;
   pet.lastSent = key;
-  sendTo(petWin, 'pet:state', { mode: pet.mode, dir: pet.dir, act: pet.act });
+  sendTo(petWin, 'pet:state', { mode: pet.mode, dir: pet.dir, act: pet.act, face: pet.face, meeting: pet.meeting });
 }
 
 function setMode(mode, ms) {
@@ -794,9 +801,31 @@ function chooseNext(blocked) {
     setMode('walk', rand(3000, 9000));
   } else if (r < 0.72) setMode('idle', rand(2000, 6000));
   else if (r < 0.84) setMode('sit', rand(4000, 10000));
-  else if (r < 0.92) setMode('look', 2600);
-  else if (r < 0.96) { setMode('dance', 2600); sendTo(petWin, 'pet:effect', { type: 'notes' }); }
+  else if (r < 0.88) setMode('look', 2600);
+  else if (r < 0.94) fidget();
+  else if (r < 0.97) { setMode('dance', 2600); sendTo(petWin, 'pet:effect', { type: 'notes' }); }
   else setMode('jump', 900);
+}
+
+// Little fidgets now and then: a head scratch, or shaking off the snow.
+function fidget() {
+  if (Math.random() < 0.5) { setMode('scratch', 1800); return; }
+  setMode('shake', 1100);
+  sendTo(petWin, 'pet:effect', { type: 'snow' });
+}
+
+// The eyes follow your cursor (sent ~10 times a second, only when the direction changes).
+function sendLook() {
+  if (pet.mode === 'sleep') return;
+  const c = screen.getCursorScreenPoint();
+  const ex = pet.x + PET_W / 2, ey = pet.y + PET_H - 6 - settings.pet.size * 0.6;
+  const dx = c.x - ex, dy = c.y - ey, d = Math.hypot(dx, dy) || 1;
+  const k = Math.min(1, d / 120);
+  const lx = Math.round((dx / d) * k * 10) / 10, ly = Math.round((dy / d) * k * 10) / 10;
+  const key = lx + ',' + ly;
+  if (key === pet.lookKey) return;
+  pet.lookKey = key;
+  sendTo(petWin, 'pet:effect', { type: 'look', x: lx, y: ly });
 }
 
 function visitCursor() {
@@ -828,6 +857,7 @@ function tick() {
 
   // Windows sometimes drops the topmost flag (e.g. after clicking the taskbar); re-assert every ~5s.
   if (++pet.topTick % 150 === 0) petWin.setAlwaysOnTop(true, 'screen-saver');
+  if (pet.topTick % 3 === 0) sendLook();
 
   if (pet.dragging) {
     const c = screen.getCursorScreenPoint();
@@ -876,6 +906,11 @@ function tick() {
   // Planner focus session: the penguin sits and studies with you.
   if (pet.studyUntil > now) {
     if (pet.mode !== 'act' || pet.act !== 'read') { pet.act = 'read'; setMode('act', pet.studyUntil - now); }
+    return;
+  }
+  // In a meeting: sit quietly with the little sign, no wandering.
+  if (pet.meeting) {
+    if (pet.mode === 'act' || pet.mode === 'walk' || (pet.mode !== 'sit' && now >= pet.until)) setMode('sit', 600000);
     return;
   }
   if (pet.mode === 'act') setMode('idle', 800);
@@ -984,8 +1019,9 @@ function rescheduleAll() {
 }
 
 function sendBubble() {
-  if (current) sendTo(petWin, 'pet:bubble', current);
-  else sendTo(petWin, 'pet:bubble-hide');
+  if (current && !current.waving) { sendTo(petWin, 'pet:bubble', current); return; }
+  sendTo(petWin, 'pet:bubble-hide');
+  if (current?.waving) sendTo(petWin, 'pet:effect', { type: 'badge', emoji: current.emoji });
 }
 
 function showBubble(bubble, ms) {
@@ -1071,41 +1107,81 @@ function bubbleButtons(r) {
   return undefined;   // the usual Done / Snooze
 }
 
+const WAVE_MS = 60 * 1000;      // gentle: wave this long before the bubble opens
+const NUDGE_MS = 60 * 1000;     // ...then chirp and hop once if it is still unanswered
+
 function showReminder(r) {
   const text = pick(r.messages.length ? r.messages : [r.title]);
   const urgent = !!r.urgent;
   const ms = urgent ? 20 * 60000 : settings.general.bubbleTimeoutMin * 60000;
-  showBubble({ kind: 'reminder', id: r.id, emoji: r.emoji, title: r.title, text, progress: progressFor(r), urgent, heads: !!r.pre,
-    buttons: bubbleButtons(r), snoozeMinutes: settings.general.snoozeMinutes }, ms);
-  pet.wakeUntil = Date.now() + (urgent ? ms : 30 * 1000);
-  pet.act = urgent || r.pre ? 'wave' : actFor(r);
+  const petHidden = !settings.pet.visible || !petWin || !petWin.isVisible();
+  const bubble = { kind: 'reminder', id: r.id, emoji: r.emoji, title: r.title, text, progress: progressFor(r), urgent, heads: !!r.pre,
+    buttons: bubbleButtons(r), snoozeMinutes: settings.general.snoozeMinutes,
+    notice: { title: `${r.emoji} ${r.title}`, body: text + (r.goal > 0 ? `  (${getCount(r.id)}/${r.goal} today)` : ''), force: petHidden || urgent } };
+  // Everyday reminders start gently: the penguin waves with the right prop and a small badge; the bubble follows.
+  const gentle = !urgent && !r.pre && settings.general.gentle && !petHidden;
+  if (gentle) {
+    current = { ...bubble, waving: true };
+    clearTimeout(bubbleTimer);
+    bubbleTimer = setTimeout(presentReminder, WAVE_MS);
+    sendBubble();
+  } else {
+    showBubble({ ...bubble, shownAt: Date.now() }, ms);
+    notify(bubble.notice);
+  }
+  pet.wakeUntil = Date.now() + (urgent ? ms : WAVE_MS + 30 * 1000);
+  pet.act = urgent || r.pre ? meetingAct(r) : actFor(r);
   pet.oneAct = false;
   setMode('act', ms);
-  if (settings.general.sound) sendTo(petWin, 'pet:effect', { type: 'chirp' });
+  if (settings.general.sound && !gentle) sendTo(petWin, 'pet:effect', { type: 'chirp' });
   if (urgent || r.pre) getAttention(urgent);
+}
 
-  const petHidden = !settings.pet.visible || !petWin || !petWin.isVisible();
-  if ((settings.general.notifications || petHidden || urgent) && Notification.isSupported()) {
-    const n = new Notification({
-      title: `${r.emoji} ${r.title}`,
-      body: text + (r.goal > 0 ? `  (${getCount(r.id)}/${r.goal} today)` : ''),
-      icon: appIcon,
-      silent: !settings.general.sound
-    });
-    n.on('click', () => { if (!settings.pet.visible) setPetVisible(true); });
-    n.show();
-  }
+// The wave is over (or you clicked the penguin): open the bubble.
+function presentReminder() {
+  if (!current?.waving) return;
+  const b = { ...current, waving: false, shownAt: Date.now() };
+  showBubble(b, settings.general.bubbleTimeoutMin * 60000);
+  notify(b.notice);
+}
+
+function notify(nt) {
+  if (!nt || !(settings.general.notifications || nt.force) || !Notification.isSupported()) return;
+  const n = new Notification({ title: nt.title, body: nt.body, icon: appIcon, silent: !settings.general.sound });
+  n.on('click', () => { if (!settings.pet.visible) setPetVisible(true); });
+  n.show();
+}
+
+// Still unanswered a minute after the bubble opened: one chirp and a hop.
+function escalate(now) {
+  const c = current;
+  if (!c || c.kind !== 'reminder' || c.urgent || c.heads || c.waving || !c.shownAt || c.nudged) return;
+  if (['away', 'update'].includes(c.id) || now - c.shownAt < NUDGE_MS) return;
+  c.nudged = true;
+  setMode('alert', 1300);
+  if (settings.general.sound) sendTo(petWin, 'pet:effect', { type: 'chirp' });
+}
+
+function meetingAct(r) {
+  // Title first: the planner marks every meeting with 📞, standups included.
+  if (/\b(call|phone|ring)/i.test(r.title)) return 'phone';
+  if (r.kind === 'event' || isMeeting(r.title)) return 'laptop';
+  return /📞|☎/u.test(r.emoji) ? 'phone' : 'wave';
 }
 
 // Which action the penguin acts out for a reminder (drinking, reading, stretching...).
-const ACTS = { water: 'drink', stretch: 'stretch', eyes: 'rub', walk: 'march', posture: 'stretch', breathe: 'breathe', meds: 'drink', lunch: 'eat', reading: 'read', sleep: 'yawn' };
+const ACTS = { water: 'bottle', stretch: 'lift', eyes: 'rub', walk: 'march', posture: 'stretch', breathe: 'breathe', meds: 'drink', lunch: 'lunch', reading: 'read', sleep: 'yawn' };
 function actFor(r) {
   if (ACTS[r.id]) return ACTS[r.id];
   const t = (r.title + ' ' + r.emoji).toLowerCase();
   const rules = [
-    [/water|drink|hydrat|tea|coffee|💧|🥤|☕/u, 'drink'], [/read|book|study|📖|📚/u, 'read'], [/sleep|bed|nap|😴|🛏/u, 'yawn'],
-    [/walk|move|step|run|🚶|🏃/u, 'march'], [/stretch|yoga|posture|🧘/u, 'stretch'],
-    [/eat|lunch|dinner|breakfast|food|snack|meal|🍎|🥗/u, 'eat'], [/eye|screen|👀/u, 'rub'], [/breath|calm|relax|🌬/u, 'breathe']
+    [/\b(call|phone|ring)|📞|☎/u, 'phone'], [/meeting|stand-?up|zoom|teams|interview|webinar|💻/u, 'laptop'],
+    [/water|hydrat|💧|🥤/u, 'bottle'], [/tea|coffee|drink|☕/u, 'drink'],
+    [/lunch|dinner|breakfast|meal|🍽|🥗|🍱/u, 'lunch'], [/eat|food|snack|fruit|🍎/u, 'eat'],
+    [/wrap|log ?off|shut ?down|end of (the )?day|clock out|⏰|🕔|🕕/u, 'clock'],
+    [/yoga|posture/u, 'stretch'], [/stretch|exercise|workout|gym|🏋|🧘/u, 'lift'],
+    [/read|book|study|📖|📚/u, 'read'], [/sleep|bed|nap|😴|🛏/u, 'yawn'],
+    [/walk|move|step|run|🚶|🏃/u, 'march'], [/eye|screen|👀/u, 'rub'], [/breath|calm|relax|🌬/u, 'breathe']
   ];
   for (const [re, a] of rules) if (re.test(t)) return a;
   return 'wave';
@@ -1270,12 +1346,103 @@ function checkReminders() {
   if (mins !== chatterBasis) { chatterBasis = mins; nextChatterAt = t + mins * 60000 * rand(0.7, 1.3); }
   if (mins > 0 && t >= nextChatterAt) {
     nextChatterAt = t + mins * 60000 * rand(0.7, 1.3);
-    if (!quiet && !paused && !idle && !current && settings.pet.visible && pet.studyUntil < t) {
+    if (!quiet && !paused && !idle && !current && settings.pet.visible && pet.studyUntil < t && !pet.meeting) {
       if (say(randomLine())) {
         if (Math.random() < 0.3) { setMode('dance', 2600); sendTo(petWin, 'pet:effect', { type: 'notes' }); }
       }
     }
   }
+}
+
+// ============================================================================
+// Smart timing, meeting mode, mood
+// ============================================================================
+const PAUSE_SEC = 20;                 // a "natural pause": no typing or mouse for this long
+const MAX_HOLD_MS = 10 * 60000;       // ...but never hold an everyday reminder longer than this
+const held = [];                      // { id, since } everyday reminders waiting for a pause or a meeting's end
+let meetingUntil = 0, meetingTitle = '', meetingSkip = '', releaseAfter = 0, moodAt = 0;
+
+function idleSeconds() { try { return powerMonitor.getSystemIdleTime(); } catch { return 999; } }
+
+function holdForLater(id) { if (!held.some((x) => x.id === id)) held.push({ id, since: Date.now() }); }
+
+/** A meeting going on now: from your calendar, or one you joined from the penguin. */
+function inMeeting() {
+  const ev = calendar?.current?.(meetingSkip);
+  if (ev) return { id: ev.id, title: ev.title, end: ev.end };
+  if (meetingUntil > Date.now()) return { id: '', title: meetingTitle, end: meetingUntil };
+  return null;
+}
+
+function startMeeting(item) {
+  pet.worryUntil = 0;
+  if (item.kind === 'event' && calendar?.current?.()) return;   // the calendar knows when it ends
+  meetingTitle = item.title;
+  meetingUntil = Date.now() + 30 * 60000;
+}
+
+function endMeetingNow() {
+  const m = inMeeting();
+  if (m?.id) meetingSkip = m.id;
+  meetingUntil = 0;
+}
+
+function meetingEnded() {
+  meetingUntil = 0;
+  releaseAfter = Date.now() + 6000;       // let the "welcome back" line show first
+  if (reminderShowing()) return;
+  const n = held.length;
+  say(`Meeting done! 🎉 Water break? 💧${n ? ` I saved ${n} reminder${n === 1 ? '' : 's'} for you.` : ''}`, 5500, { force: true });
+  setMode('happy', 1400);
+  sendTo(petWin, 'pet:effect', { type: 'hearts' });
+}
+
+// Mood from your day: behind on water makes a thirsty, droopy penguin; on track, a perky one.
+function computeMood() {
+  const snap = link?.snapshot();
+  const water = snap?.habits?.find((h) => /water|hydrat/i.test(h.name || ''));
+  if (!water || !(water.goal > 0)) return '';
+  const wr = (snap.reminders || []).find((r) => r.enabled && r.type === 'interval' && /water|hydrat/i.test(r.title || ''));
+  const from = TIME_RE.test(wr?.from || '') ? toMin(wr.from) : 9 * 60;
+  const to = TIME_RE.test(wr?.to || '') ? toMin(wr.to) : 18 * 60;
+  const n = nowMinutes();
+  if (n < from + 90 || to <= from) return '';                         // too early in the day to judge
+  const expected = water.goal * clamp((n - from) / (to - from), 0, 1);
+  if (water.count >= water.goal || water.count >= expected - 0.5) return water.count > 0 ? 'perky' : '';
+  return water.count <= expected - 2 ? 'thirsty' : '';
+}
+
+function faceNow(now) {
+  if (pet.worryUntil > now) return 'worried';          // a meeting starts soon
+  if (pet.mood === 'thirsty') return 'thirsty';
+  const h = new Date(now).getHours();
+  if (h >= 22 || h < 6) return 'sleepy';
+  return pet.mood === 'perky' ? 'perky' : '';
+}
+
+function everySecond() {
+  const now = Date.now();
+  // Meeting mode on / off.
+  const m = inMeeting();
+  if (!!m !== pet.meeting) {
+    pet.meeting = !!m;
+    if (!m) meetingEnded(); else { if (!reminderShowing()) setMode('sit', 600000); }
+    sendState(true);
+  }
+  // Held everyday reminders: out at the next natural pause (max 10 min late), or once the meeting is over.
+  if (held.length && !m && now >= releaseAfter && !reminderShowing()) {
+    for (let i = held.length - 1; i >= 0; i--) if (!plannerItems.has(held[i].id)) held.splice(i, 1);
+    if (held.length && userAway()) {
+      for (const x of held.splice(0)) { const e = plannerItems.get(x.id); if (e && !awayItems.some((a) => a.id === x.id)) awayItems.push(e); }
+    } else if (held.length && (!settings.general.smartTiming || idleSeconds() >= PAUSE_SEC || held.some((x) => now - x.since >= MAX_HOLD_MS) || releaseAfter > now - 60000)) {
+      for (const x of held.splice(0)) enqueue(x.id);
+    }
+  }
+  escalate(now);
+  // Mood and face.
+  if (now - moodAt > 60000) { moodAt = now; pet.mood = computeMood(); }
+  const face = faceNow(now);
+  if (face !== pet.face) { pet.face = face; sendState(); }
 }
 
 // ============================================================================
@@ -1319,10 +1486,14 @@ function onPlannerFire(item) {
   const key = plannerKey(item.kind, item.id) + (item.pre ? ':pre' : '');
   const entry = { id: key, kind: item.kind, plannerId: item.id, emoji: item.emoji, title: item.title,
     messages: [item.text], goal: 0, type: 'planner', urgent: !!item.urgent && !item.pre, pre: !!item.pre,
-    join: /^https:\/\//.test(item.join || '') ? item.join : '', firedAt: Date.now() };
+    join: /^https:\/\//.test(item.join || '') ? item.join : '', firedAt: Date.now(), startsAt: item.startsAt || 0 };
   plannerItems.set(key, entry);
+  if (entry.pre) pet.worryUntil = entry.startsAt || Date.now() + 10 * 60000;
+  if (entry.urgent) pet.worryUntil = 0;
   // Away from the laptop: hold everyday reminders for the "while you were away" summary. Meetings still show.
   if (!entry.urgent && userAway()) { if (!awayItems.some((x) => x.id === key)) awayItems.push(entry); return; }
+  // Everyday reminders wait for a pause in your typing, or for your meeting to end. Meetings are always on time.
+  if (!entry.urgent && !entry.pre && (inMeeting() || (settings.general.smartTiming && idleSeconds() < PAUSE_SEC))) { holdForLater(key); return; }
   if (entry.urgent) {
     // A meeting pushes an everyday reminder aside; that one comes back afterwards.
     if (current?.kind === 'reminder' && !current.urgent && current.id !== key) {
@@ -1339,6 +1510,7 @@ function onPlannerFire(item) {
 
 function plannerAction(item, action) {
   const minutes = item.urgent ? 5 : settings.general.snoozeMinutes;
+  if (item.urgent && (action === 'join' || action === 'done') && meetingAct(item) !== 'wave') startMeeting(item);
   if (action === 'join') {
     if (item.join) shell.openExternal(item.join);
     plannerItems.delete(item.id);
@@ -1591,6 +1763,7 @@ function showPetMenu() {
         click: () => logHabit(hb)
       })) : [{ label: 'No habits yet', enabled: false }]
     },
+    ...(pet.meeting ? [{ label: '🔇 End meeting mode', click: endMeetingNow }] : []),
     { type: 'separator' },
     { label: 'Walk around', type: 'checkbox', checked: settings.pet.walking, click: (i) => setWalking(i.checked) },
     { label: isPaused() ? 'Reminders paused' : 'Pause reminders', submenu: pauseSubmenu() },
@@ -1701,6 +1874,7 @@ function registerIpc() {
 
   ipcMain.on('pet:clicked', (e) => {
     if (!isFrom(e, petWin)) return;
+    if (current?.waving) { presentReminder(); return; }
     if (current?.kind === 'chat') { hideBubble(); return; }
     if (pet.mode === 'sleep') {
       pet.wakeUntil = Date.now() + 2 * 60 * 1000;
@@ -1915,6 +2089,7 @@ if (!gotLock) {
 
     setInterval(tick, TICK_MS);
     setInterval(checkReminders, CHECK_MS);
+    setInterval(everySecond, 1000);
     setInterval(() => sendTo(settingsWin, 'app:status', statusPayload()), 60 * 1000);
     checkReminders();
 

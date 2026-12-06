@@ -65,7 +65,52 @@
   #page     { transform-origin: 70px 94px; }
 
   .lid { transform: scaleY(0); animation: blink 4.2s infinite; }
-  .happy, .prop { display: none; }
+  .happy, .prop, #brows { display: none; }
+  #bottle   { transform-origin: 123px 92px; }
+  #phone    { transform-origin: 123px 95px; }
+  #fork     { transform-origin: 121px 94px; }
+  #clock    { transform-origin: 124px 90px; }
+  #minHand  { transform-origin: 124px 88px; }
+
+  /* Eyes follow the cursor (main.js sends --lx / --ly, -1..1). */
+  #rig .eye { transform-box: fill-box; transform-origin: center;
+    transform: translate(calc(var(--lx, 0) * 2.2px), calc(var(--ly, 0) * 1.8px)); transition: transform .18s ease-out; }
+
+  /* ---------- expressions ---------- */
+  /* surprised while falling: big eyes */
+  body.rig[data-mode="fall"] .eye { transform: scale(1.3); }
+  body.rig[data-mode="fall"] .lid { animation: none; transform: scaleY(0); }
+  /* sleepy (late evening): heavy lids */
+  body.rig[data-face="sleepy"]:not([data-mode="sleep"]):not([data-mode="fall"]):not([data-mode="act"]) .lid,
+  body.rig[data-face="thirsty"]:not([data-mode="sleep"]):not([data-mode="fall"]):not([data-mode="act"]) .lid { animation: none; transform: translateY(-3.2px) scaleY(.5); }
+  /* worried (a meeting is coming up) and thirsty: tilted brows */
+  body.rig[data-face="worried"] #brows, body.rig[data-face="thirsty"] #brows { display: inline; }
+  body.rig[data-face="worried"][data-mode="idle"] #flipL, body.rig[data-face="worried"][data-mode="sit"] #flipL { transform: rotate(-18deg); }
+  /* thirsty: droopy, little panting mouth */
+  body.rig[data-face="thirsty"] #mouth { transform: scaleY(.4); }
+  body.rig[data-face="thirsty"][data-mode="idle"] #bodyWrap { animation: droop 3.4s ease-in-out infinite; }
+  body.rig[data-face="thirsty"][data-mode="idle"] #flipL { transform: rotate(-6deg); }
+  body.rig[data-face="thirsty"][data-mode="idle"] #flipR { transform: rotate(6deg); }
+  @keyframes droop { 0%, 100% { transform: translateY(3px) scale(1.02, .96); } 50% { transform: translateY(3px) scale(1.03, .98); } }
+  /* perky (on track today): a bouncy idle */
+  body.rig[data-face="perky"][data-mode="idle"] #pg { animation: perk 2.6s ease-in-out infinite; }
+  body.rig[data-face="perky"][data-mode="idle"] #tuft { animation: perkTuft 2.6s ease-in-out infinite; }
+  @keyframes perk { 0%, 60%, 100% { transform: translateY(0); } 70% { transform: translateY(-4px); } 80% { transform: translateY(0); } }
+  @keyframes perkTuft { 0%, 60%, 100% { transform: rotate(0); } 70% { transform: rotate(-6deg); } 80% { transform: rotate(3deg); } }
+  #tuft { transform-origin: 66px 28px; }
+
+  /* ---------- fidgets ---------- */
+  body.rig[data-mode="scratch"] #flipR { animation: scratchR .18s ease-in-out infinite alternate; }
+  body.rig[data-mode="scratch"] #feat { transform: translate(-2px, 1px) rotate(5deg); }
+  body.rig[data-mode="scratch"] #bodyWrap { transform: rotate(4deg); }
+  body.rig[data-mode="scratch"] #lidR { animation: none; transform: scaleY(1); }
+  @keyframes scratchR { from { transform: rotate(-138deg); } to { transform: rotate(-152deg); } }
+  body.rig[data-mode="shake"] #pg { animation: shakeOff .11s ease-in-out 10 alternate; }
+  body.rig[data-mode="shake"] .lid { animation: none; transform: scaleY(1); }
+  body.rig[data-mode="shake"] #flipL { transform: rotate(30deg); }
+  body.rig[data-mode="shake"] #flipR { transform: rotate(-30deg); }
+  @keyframes shakeOff { from { transform: rotate(-7deg); } to { transform: rotate(7deg); } }
+  body.img[data-mode="shake"] #anim { animation: dangle .22s ease-in-out 5; }
 
   @keyframes blink {
     0%, 92%, 100% { transform: scaleY(0); }
@@ -318,9 +363,77 @@
   @keyframes breathFlipL { 0%, 100% { transform: rotate(0); } 45%, 55% { transform: rotate(30deg); } }
   @keyframes breathFlipR { 0%, 100% { transform: rotate(0); } 45%, 55% { transform: rotate(-30deg); } }
 
-  @media (prefers-reduced-motion: reduce) {
-    #rig *, #anim, #shadow { animation-duration: 0s !important; animation-iteration-count: 1 !important; }
+  /* water: a bottle, tipped up for a long sip */
+  body.rig[data-mode="act"][data-act="bottle"] #bottle { display: inline; animation: drinkCup 3s ease-in-out infinite; }
+  body.rig[data-mode="act"][data-act="bottle"] #flipR { animation: drinkFlip 3s ease-in-out infinite; }
+  body.rig[data-mode="act"][data-act="bottle"] .lid { animation: drinkLids 3s ease-in-out infinite; }
+  body.rig[data-mode="act"][data-act="bottle"] #feat { animation: drinkHead 3s ease-in-out infinite; }
+
+  /* lunch: a plate of food, and a fork to the beak */
+  body.rig[data-mode="act"][data-act="lunch"] #plate,
+  body.rig[data-mode="act"][data-act="lunch"] #fork { display: inline; }
+  body.rig[data-mode="act"][data-act="lunch"] #fork { animation: forkBite 2.6s ease-in-out infinite; }
+  body.rig[data-mode="act"][data-act="lunch"] #flipR { animation: drinkFlip 2.6s ease-in-out infinite; }
+  body.rig[data-mode="act"][data-act="lunch"] #beak { animation: chomp 2.6s linear infinite; }
+  body.rig[data-mode="act"][data-act="lunch"] #feat { transform: translateY(2px); }
+  @keyframes forkBite {
+    0%, 25%, 90%, 100% { transform: translate(0, 0) rotate(0); }
+    45%, 70%           { transform: translate(-40px, -26px) rotate(-30deg); }
   }
+
+  /* call: a ringing phone */
+  body.rig[data-mode="act"][data-act="phone"] #phone { display: inline; animation: ring 1.4s ease-in-out infinite; }
+  body.rig[data-mode="act"][data-act="phone"] #flipR { transform: rotate(-28deg); }
+  body.rig[data-mode="act"][data-act="phone"] #rings { animation: ringWaves 1.4s ease-out infinite; }
+  @keyframes ring {
+    0%, 50%, 100% { transform: rotate(0); }
+    5%, 15%, 25%, 35% { transform: rotate(-10deg); }
+    10%, 20%, 30%, 40% { transform: rotate(10deg); }
+  }
+  @keyframes ringWaves { 0%, 45% { opacity: 1; } 55%, 100% { opacity: 0; } }
+
+  /* meeting: typing away on a laptop */
+  body.rig[data-mode="act"][data-act="laptop"] #laptop { display: inline; }
+  body.rig[data-mode="act"][data-act="laptop"] #flipL { animation: typeL .26s ease-in-out infinite alternate; }
+  body.rig[data-mode="act"][data-act="laptop"] #flipR { animation: typeR .26s ease-in-out infinite alternate; animation-delay: -.13s; }
+  body.rig[data-mode="act"][data-act="laptop"] #feat { transform: translateY(3px); }
+  @keyframes typeL { from { transform: rotate(-30deg); } to { transform: rotate(-40deg); } }
+  @keyframes typeR { from { transform: rotate(30deg); } to { transform: rotate(40deg); } }
+
+  /* stretch / exercise: lifting little dumbbells */
+  body.rig[data-mode="act"][data-act="lift"] .db { display: inline; }
+  body.rig[data-mode="act"][data-act="lift"] #flipL { animation: liftL 1.5s ease-in-out infinite; }
+  body.rig[data-mode="act"][data-act="lift"] #flipR { animation: liftR 1.5s ease-in-out infinite; }
+  body.rig[data-mode="act"][data-act="lift"] #bodyWrap { animation: liftBody 1.5s ease-in-out infinite; }
+  @keyframes liftL { 0%, 100% { transform: rotate(8deg); } 50% { transform: rotate(118deg); } }
+  @keyframes liftR { 0%, 100% { transform: rotate(-8deg); } 50% { transform: rotate(-118deg); } }
+  @keyframes liftBody { 0%, 100% { transform: scale(1.03, .96); } 50% { transform: scale(.97, 1.05); } }
+
+  /* wrap-up: holding up a clock */
+  body.rig[data-mode="act"][data-act="clock"] #clock { display: inline; animation: bookBob 1s ease-in-out infinite; }
+  body.rig[data-mode="act"][data-act="clock"] #minHand { animation: spinHand 2s linear infinite; }
+  body.rig[data-mode="act"][data-act="clock"] #flipR { transform: rotate(-30deg); }
+  @keyframes spinHand { to { transform: rotate(360deg); } }
+
+  @media (prefers-reduced-motion: reduce) {
+    #rig *, #anim, #shadow, #badge { animation-duration: 0s !important; animation-iteration-count: 1 !important; }
+    #rig .eye { transition: none; }
+  }
+
+  /* ---------- meeting sign & reminder badge (above the head) ---------- */
+  #sign, #badge {
+    position: absolute; left: 50%; bottom: calc(100% + 4px); transform: translateX(-50%);
+    pointer-events: none; white-space: nowrap; display: none;
+  }
+  #sign {
+    font-size: 10px; font-weight: 600; color: #1f2a44; background: #fff;
+    border: 1.5px solid #1f2a44; border-radius: 8px; padding: 1px 6px;
+  }
+  body.meeting #sign { display: block; }
+  body.meeting.badge #sign { display: none; }
+  #badge { font-size: 18px; animation: badgeBob 1.2s ease-in-out infinite; filter: drop-shadow(0 1px 0 #fff); }
+  body.badge #badge { display: block; }
+  @keyframes badgeBob { 0%, 100% { transform: translate(-50%, 0); } 50% { transform: translate(-50%, -5px); } }
 
   /* ======================================================================
      Custom image (no rig): whole-image animations
@@ -439,6 +552,8 @@
 
   <div id="pet">
     <div id="zzz"><span>z</span><span>z</span><span>Z</span></div>
+    <div id="sign">🔇 in a meeting</div>
+    <div id="badge"></div>
     <div id="flip"><div id="anim"><div id="art">
       <img id="img" alt="">
       <svg id="rig" viewBox="-12 -8 164 142" aria-hidden="true">
@@ -459,8 +574,10 @@
 
           <g id="bodyWrap">
             <!-- flippers (behind the body) -->
-            <g id="flipL"><path d="M23 80 Q7 83 5 96 Q6 104 15 101 Q22 95 25 87 Z" fill="#b4b4b8" stroke="#1b1b1f" stroke-width="2.6" stroke-linejoin="round"/></g>
-            <g id="flipR"><path d="M117 80 Q133 83 135 96 Q134 104 125 101 Q118 95 115 87 Z" fill="#b4b4b8" stroke="#1b1b1f" stroke-width="2.6" stroke-linejoin="round"/></g>
+            <g id="flipL"><path d="M23 80 Q7 83 5 96 Q6 104 15 101 Q22 95 25 87 Z" fill="#b4b4b8" stroke="#1b1b1f" stroke-width="2.6" stroke-linejoin="round"/>
+              <g class="prop db" stroke="#1b1b1f" stroke-width="1.4"><path d="M2 101 H18"/><rect x="0" y="96.5" width="4.5" height="9" rx="1.2" fill="#4a90d9"/><rect x="15.5" y="96.5" width="4.5" height="9" rx="1.2" fill="#4a90d9"/></g></g>
+            <g id="flipR"><path d="M117 80 Q133 83 135 96 Q134 104 125 101 Q118 95 115 87 Z" fill="#b4b4b8" stroke="#1b1b1f" stroke-width="2.6" stroke-linejoin="round"/>
+              <g class="prop db" stroke="#1b1b1f" stroke-width="1.4"><path d="M122 101 H138"/><rect x="120" y="96.5" width="4.5" height="9" rx="1.2" fill="#4a90d9"/><rect x="135.5" y="96.5" width="4.5" height="9" rx="1.2" fill="#4a90d9"/></g></g>
             <!-- head tuft -->
             <g id="tuft" fill="#55555b" stroke="#1b1b1f" stroke-width="2.6" stroke-linejoin="round">
               <path d="M57 28 Q52 11 60 5 Q66 12 66 28 Z"/>
@@ -487,6 +604,7 @@
               <path class="happy" d="M85.5 63 Q91 55.5 96.5 63" fill="none" stroke="#141416" stroke-width="2.8" stroke-linecap="round"/>
               <g class="lid" id="lidL"><circle cx="49" cy="61" r="6.6" fill="#fff"/><path d="M43.5 61.5 Q49 64.5 54.5 61.5" fill="none" stroke="#3a3a3d" stroke-width="1.9" stroke-linecap="round"/></g>
               <g class="lid" id="lidR"><circle cx="91" cy="61" r="6.6" fill="#fff"/><path d="M85.5 61.5 Q91 64.5 96.5 61.5" fill="none" stroke="#3a3a3d" stroke-width="1.9" stroke-linecap="round"/></g>
+              <g id="brows" fill="none" stroke="#1b1b1f" stroke-width="2.2" stroke-linecap="round"><path d="M42 51.5 L55 47.5"/><path d="M85 47.5 L98 51.5"/></g>
               <ellipse id="mouth" cx="70" cy="69" rx="4.2" ry="4" fill="#8a3442" stroke="#1b1b1f" stroke-width="1.4"/>
               <g id="beak"><ellipse cx="70" cy="64.5" rx="6.2" ry="3.6" fill="#f2a66e" stroke="#1b1b1f" stroke-width="1.6"/></g>
             </g>
@@ -495,6 +613,37 @@
             <g id="cup" class="prop">
               <path d="M118 83 h13 l-1.7 16 h-9.6 z" fill="#e6f5ff" stroke="#1b1b1f" stroke-width="1.8" stroke-linejoin="round"/>
               <path d="M119.6 88.5 h9.8 l-1.1 9 h-7.6 z" fill="#5ab4ff"/>
+            </g>
+            <g id="bottle" class="prop">
+              <rect x="120.5" y="73.5" width="5" height="4.5" rx="1" fill="#2f7fe0" stroke="#1b1b1f" stroke-width="1.4"/>
+              <path d="M119.5 78 h7 q2 2 2 5 v16 q0 2 -2 2 h-7 q-2 0 -2 -2 v-16 q0 -3 2 -5 z" fill="#e6f5ff" stroke="#1b1b1f" stroke-width="1.8" stroke-linejoin="round"/>
+              <path d="M118.8 86 h8.4 v12.5 q0 1.3 -1.3 1.3 h-5.8 q-1.3 0 -1.3 -1.3 z" fill="#5ab4ff"/>
+            </g>
+            <g id="phone" class="prop">
+              <rect x="117.5" y="80" width="12" height="21" rx="2.6" fill="#2b2f3a" stroke="#1b1b1f" stroke-width="1.6"/>
+              <rect x="119.4" y="83" width="8.2" height="13.5" rx="1" fill="#7fd1ff"/>
+              <circle cx="123.5" cy="98.6" r=".9" fill="#d7dbe3"/>
+              <path id="rings" d="M132 81 q3 3.5 0 7 M135.5 78.5 q5.5 6 0 12" fill="none" stroke="#e2433b" stroke-width="1.6" stroke-linecap="round"/>
+            </g>
+            <g id="laptop" class="prop">
+              <path d="M47 80 h46 l-3 22 h-40 z" fill="#c9ced8" stroke="#1b1b1f" stroke-width="1.8" stroke-linejoin="round"/>
+              <circle cx="70" cy="91" r="2.6" fill="#fff"/>
+              <path d="M38 102 h64 l-4 5.5 h-56 z" fill="#9aa3b2" stroke="#1b1b1f" stroke-width="1.8" stroke-linejoin="round"/>
+            </g>
+            <g id="plate" class="prop">
+              <ellipse cx="70" cy="104" rx="23" ry="5" fill="#fff" stroke="#1b1b1f" stroke-width="1.7"/>
+              <ellipse cx="62" cy="101" rx="7" ry="3.2" fill="#6cc26a" stroke="#1b1b1f" stroke-width="1.1"/>
+              <ellipse cx="76.5" cy="101" rx="6" ry="3" fill="#f0a040" stroke="#1b1b1f" stroke-width="1.1"/>
+            </g>
+            <g id="fork" class="prop" stroke="#5d6470" stroke-width="1.6" stroke-linecap="round" fill="none">
+              <path d="M126 100 L118 86"/><path d="M118 86 L115.5 81.5 M119.6 85.1 L117.4 80.7 M116.4 86.9 L113.7 82.4"/>
+            </g>
+            <g id="clock" class="prop">
+              <circle cx="119.5" cy="80" r="2.6" fill="#f2b84b" stroke="#1b1b1f" stroke-width="1.2"/>
+              <circle cx="128.5" cy="80" r="2.6" fill="#f2b84b" stroke="#1b1b1f" stroke-width="1.2"/>
+              <circle cx="124" cy="88" r="8.2" fill="#fff" stroke="#e2433b" stroke-width="2"/>
+              <path d="M124 88 V83.4" stroke="#1b1b1f" stroke-width="1.5" stroke-linecap="round"/>
+              <path id="minHand" d="M124 88 H129" stroke="#1b1b1f" stroke-width="1.2" stroke-linecap="round"/>
             </g>
             <g id="fish" class="prop">
               <path d="M109 92 Q117 85 126 92 Q117 99 109 92 Z M125 92 L132 86.5 L132 97.5 Z" fill="#8cc3e8" stroke="#1b1b1f" stroke-width="1.6" stroke-linejoin="round"/>
@@ -644,7 +793,22 @@
     // The rig faces right when walking; a custom image may face either way.
     const facesLeft = !useRig && !!settings?.pet.facesLeft;
     flip.classList.toggle('flipped', facesLeft ? state.dir === 1 : state.dir === -1);
+    applyLook();
   }
+
+  // Eyes follow the cursor. When the penguin is mirrored, so is "left".
+  let look = { x: 0, y: 0 };
+  function applyLook() {
+    const m = flip.classList.contains('flipped') ? -1 : 1;
+    rig.style.setProperty('--lx', (look.x * m).toFixed(2));
+    rig.style.setProperty('--ly', look.y.toFixed(2));
+  }
+
+  function showBadge(emoji) {
+    $('badge').textContent = emoji || '❗';
+    document.body.classList.add('badge');
+  }
+  const hideBadge = () => document.body.classList.remove('badge');
 
   function applySize() {
     if (!settings) return;
@@ -674,6 +838,8 @@
     state = st;
     document.body.dataset.mode = st.mode;
     document.body.dataset.act = st.act || '';
+    document.body.dataset.face = st.face || '';
+    document.body.classList.toggle('meeting', !!st.meeting);
     applyFlip();
   });
 
@@ -688,6 +854,7 @@
 
   function renderBubble(b) {
     bubbleData = b;
+    hideBadge();
     const isReminder = b.kind === 'reminder' || b.kind === 'ask';
     bubble.classList.toggle('chat', !isReminder);
     bubble.classList.toggle('urgent', !!b.urgent);
@@ -720,6 +887,7 @@
   }
   function hideBubble() {
     bubbleData = null;
+    hideBadge();
     bubble.classList.add('hidden');
   }
   api.onBubble(renderBubble);
@@ -806,6 +974,9 @@
       case 'notes': particles(['🎵', '🎶'], 3); break;
       case 'chirp': chirp(); break;
       case 'squash': squash(fx.power || .5, fx.side, fx.sound); break;
+      case 'snow': particles(['❄️', '❄', '✨'], 5); break;
+      case 'look': look = { x: Number(fx.x) || 0, y: Number(fx.y) || 0 }; applyLook(); break;
+      case 'badge': showBadge(fx.emoji); break;
     }
   });
 

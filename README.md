@@ -21,6 +21,8 @@ Whenever you want the planner back, click the penguin twice or click the tray ic
 | 📅 **Your calendar** | On the **Penguin** page, paste your calendar's private iCal link once (from Google, Outlook or iCloud; there are instructions on the page). Meetings then show up by themselves, with a **Join** button for Zoom, Teams and Meet. |
 | ⚡ **Add from anywhere** | Press **Ctrl+Alt+N** in any app, or right-click the penguin, and type it like you'd say it: "Call Ravi at 3pm", "Lunch in 20 min", "Team meeting tomorrow 10am", "Remind me to pay rent friday". |
 | 👋 **While you were away** | If you step away, everyday reminders wait. When you're back, one bubble lists what you missed. |
+| ⌨️ **Never mid-sentence** | Water, lunch and other everyday reminders wait for a short pause in your typing (never more than 10 minutes). The penguin waves first, the bubble opens a minute later, and it chirps once if you haven't answered. Meetings and calls are always on time. |
+| 🔇 **Meeting mode** | During a calendar meeting, or after you press **Join** / **On it**, the penguin sits quietly with an "in a meeting" sign and holds everyday reminders. Afterwards: "Meeting done! Water break?" |
 | 📚 **Focus** | Type what you're working on and start the timer. The penguin reads along, and cheers when you're done. |
 
 ### The penguin
@@ -34,7 +36,9 @@ Whenever you want the planner back, click the penguin twice or click the tray ic
 | `Ctrl+Alt+N` | Add a reminder from anywhere. |
 | `Ctrl+Alt+P` | Show or hide the penguin. |
 
-On its own it waddles around, comes over to where you're working now and then, peeks in from the screen edges, yawns before napping at night and stretches when it wakes up.
+It acts out each reminder with a prop: a water bottle, a plate and fork for lunch, a ringing phone for calls, a laptop for meetings, dumbbells for stretch breaks and a clock for wrap-up time. Its eyes follow your cursor. It looks worried just before a meeting, thirsty and droopy when you're behind on water, perky when you're on track, sleepy late in the evening, and surprised when you drop it.
+
+On its own it waddles around, scratches its head, shakes off the snow, comes over to where you're working now and then, peeks in from the screen edges, yawns before napping at night and stretches when it wakes up.
 
 **Penguin settings** (tray icon → Penguin settings) has the extras: custom image, roaming the whole screen, opacity, ground offset, quiet hours, shortcuts and more.
 
@@ -69,8 +73,9 @@ Installed apps update themselves from GitHub Releases (https://github.com/Sumith
 To publish an update:
 
 1. Raise `version` in `package.json`, for example 1.0.1 to 1.0.2. Every release needs a new, higher number.
-2. Run `npm run release`. It builds the app and uploads it as a new GitHub release, using your GitHub sign-in (`gh auth login`).
-3. Commit and push your changes: `git add -A`, `git commit -m "1.0.2: what changed"`, `git push`.
+2. Commit your changes (`git add -A`, `git commit -m "1.0.2: what changed"`).
+3. Run `npm run release`. It tags and pushes the commit, builds the app and uploads it as a new GitHub release, using your GitHub sign-in (`gh auth login`).
+
 
 New users download PenguinBuddySetup.exe from the Releases page. Apps check for updates a minute after they start, then every 6 hours.
 
