@@ -133,8 +133,11 @@
   body.rig[data-wear~="santa"] #santa, body.rig[data-wear~="party"] #party, body.rig[data-wear~="shades"] #shades { display: inline; }
   body.rig[data-wear~="santa"] #tuft, body.rig[data-wear~="party"] #tuft { display: none; }
   /* asleep: a nightcap instead of any other hat, no sunglasses */
-  body.rig[data-mode="sleep"] #nightcap { display: inline; }
-  body.rig[data-mode="sleep"] #santa, body.rig[data-mode="sleep"] #party, body.rig[data-mode="sleep"] #shades, body.rig[data-mode="sleep"] #tuft { display: none; }
+  body.rig[data-mode="sleep"][data-wear~="nightcap"] #nightcap { display: inline; }
+  body.rig[data-mode="sleep"][data-wear~="nightcap"] #santa, body.rig[data-mode="sleep"][data-wear~="nightcap"] #party,
+  body.rig[data-mode="sleep"][data-wear~="nightcap"] #tuft, body.rig[data-mode="sleep"] #shades { display: none; }
+  #scarf .sc { fill: var(--scarf, #e2433b); }
+  #scarf .st { stroke: var(--scarf-stripe, #ffd0cc); }
   #scarfTail { transform-origin: 96px 84px; }
   body.rig[data-mode="walk"] #scarfTail { animation: scarfFlap var(--step) ease-in-out infinite; }
   @keyframes scarfFlap { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(10deg); } }
@@ -697,12 +700,12 @@
             <!-- outfits -->
             <g id="scarf" class="wear">
               <g clip-path="url(#bodyClip)">
-                <rect x="0" y="80" width="140" height="10" fill="#e2433b"/>
-                <path d="M20 80 v10 M40 80 v10 M60 80 v10 M80 80 v10 M100 80 v10 M120 80 v10" stroke="#ffd0cc" stroke-width="3"/>
+                <rect class="sc" x="0" y="80" width="140" height="10"/>
+                <path class="st" d="M20 80 v10 M40 80 v10 M60 80 v10 M80 80 v10 M100 80 v10 M120 80 v10" stroke-width="3"/>
               </g>
               <path d="M10 80.5 Q70 85 130 80.5 M10 89.5 Q70 94 130 89.5" fill="none" stroke="#1b1b1f" stroke-width="1.8"/>
-              <g id="scarfTail"><path d="M90 86 L100 86 L104 108 L94 109 Z" fill="#e2433b" stroke="#1b1b1f" stroke-width="1.8" stroke-linejoin="round"/>
-                <path d="M95 109 l-1 4 M98 108.6 l0 4.4 M101.5 108.2 l1 4.2" stroke="#e2433b" stroke-width="1.6" stroke-linecap="round"/></g>
+              <g id="scarfTail"><path class="sc" d="M90 86 L100 86 L104 108 L94 109 Z" stroke="#1b1b1f" stroke-width="1.8" stroke-linejoin="round"/>
+                <path d="M95 109 l-1 4 M98 108.6 l0 4.4 M101.5 108.2 l1 4.2" stroke="var(--scarf, #e2433b)" stroke-width="1.6" stroke-linecap="round"/></g>
             </g>
             <g id="santa" class="wear" stroke="#1b1b1f" stroke-width="2" stroke-linejoin="round">
               <path d="M40 31 Q50 2 80 -3 Q104 -2 114 18 L103 30 Z" fill="#e2433b"/>
@@ -946,6 +949,8 @@
     applyLook();
   }
 
+  const SCARF_COLOURS = { red: ['#e2433b', '#ffd0cc'], blue: ['#3b82f6', '#cfe2ff'], green: ['#22a06b', '#c9f2dd'], gold: ['#f2b81b', '#fff1b8'] };
+
   // Eyes follow the cursor. When the penguin is mirrored, so is "left".
   let look = { x: 0, y: 0 };
   function applyLook() {
@@ -999,6 +1004,9 @@
     document.body.dataset.act = st.act || '';
     document.body.dataset.face = st.face || '';
     document.body.dataset.wear = st.wear || '';
+    const sc = SCARF_COLOURS[st.scarf] || SCARF_COLOURS.red;
+    document.body.style.setProperty('--scarf', sc[0]);
+    document.body.style.setProperty('--scarf-stripe', sc[1]);
     document.body.classList.toggle('meeting', !!st.meeting);
     applyFlip();
   });

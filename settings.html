@@ -268,6 +268,26 @@
             <option value="playful">🎈 Playful</option>
             <option value="focus">🎯 Focus</option>
           </select></div></div>
+        <div class="row"><div class="label"><b>Hat</b><small>Wardrobe: it wears only what you choose</small></div>
+          <div class="control"><select data-k="pet.wardrobe.hat">
+            <option value="none">No hat</option>
+            <option value="santa">🎅 Santa hat</option>
+            <option value="party">🥳 Party hat</option>
+          </select></div></div>
+        <div class="row"><div class="label"><b>Scarf</b><small>Gold unlocks after 3 good days in a row</small></div>
+          <div class="control"><select data-k="pet.wardrobe.scarf">
+            <option value="none">No scarf</option>
+            <option value="red">🧣 Red</option>
+            <option value="blue">🧣 Blue</option>
+            <option value="green">🧣 Green</option>
+            <option value="gold">✨ Gold</option>
+          </select></div></div>
+        <div class="row"><div class="label"><b>Sunglasses</b></div>
+          <div class="control"><label class="switch"><input type="checkbox" data-k="pet.wardrobe.glasses"><span></span></label></div></div>
+        <div class="row"><div class="label"><b>Nightcap when sleeping</b></div>
+          <div class="control"><label class="switch"><input type="checkbox" data-k="pet.wardrobe.nightcap"><span></span></label></div></div>
+        <div class="row"><div class="label"><b>Dress up for seasons &amp; birthday</b><small>Santa hat and scarf in December, sunglasses April–June, party hat on your birthday</small></div>
+          <div class="control"><label class="switch"><input type="checkbox" data-k="pet.wardrobe.seasonal"><span></span></label></div></div>
         <div class="row"><div class="label"><b>Where it walks</b></div>
           <div class="control"><select data-k="pet.roam">
             <option value="bottom">Along the taskbar</option>
@@ -338,7 +358,7 @@
           <div class="control"><label class="switch"><input type="checkbox" data-k="general.gentle"><span></span></label></div></div>
         <div class="row"><div class="label"><b>Say meetings and calls out loud</b><small>The penguin speaks important alerts, like "Team standup is starting now." Uses your computer's voice.</small></div>
           <div class="control"><label class="switch"><input type="checkbox" data-k="general.voice"><span></span></label></div></div>
-        <div class="row"><div class="label"><b>Your birthday</b><small>Month-day, like 08-24. The penguin wears a party hat that day. Optional.</small></div>
+        <div class="row"><div class="label"><b>Your birthday</b><small>Month-day, like 08-24. With "Dress up for seasons" on, the penguin wears a party hat that day. Optional.</small></div>
           <div class="control"><input type="text" data-k="general.birthday" placeholder="MM-DD" maxlength="5" style="width:80px"></div></div>
         <div class="row"><div class="label"><b>Show / hide shortcut</b><small>For example CommandOrControl+Alt+P. Leave empty to turn off.</small>
             <div class="err" id="shortcutErr"></div></div>

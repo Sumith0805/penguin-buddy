@@ -42,9 +42,9 @@ It acts out each reminder with a prop: a water bottle, a plate and fork for lunc
 
 Every task you finish earns it a fish 🐟, and a little snowman ⛄ beside it grows with each task done today (it starts over each morning). Fifteen minutes after your "Wrap up" time it shows your day, for example "Today: 7/8 glasses 💧, lunch ✓, 3 meetings 📞, 5 tasks done ✅", then dances and takes a nap. You can also see it any time: right-click the penguin → Today's recap.
 
-**Good days build something.** A good day means you drank most of your water (¾ of your goal) and either had lunch or finished a task. Each good day adds a block to the igloo next to the penguin (12 blocks finish it). Three good days in a row earn it a scarf 🧣. From four in a row an egg appears, and at seven it hatches into a baby penguin 🐣 that follows it around. Whatever it earns, it keeps. Right-click the penguin to see the igloo and your streak.
+**Good days build something.** A good day means you drank most of your water (¾ of your goal) and either had lunch or finished a task. Each good day adds a block to the igloo next to the penguin (12 blocks finish it). Three good days in a row unlock a gold scarf ✨🧣. From four in a row an egg appears, and at seven it hatches into a baby penguin 🐣 that follows it around. Whatever it earns, it keeps. Right-click the penguin to see the igloo and your streak.
 
-**Outfits** change with the season: a scarf and Santa hat in December, sunglasses from April to June, a nightcap when it sleeps, and a party hat on your birthday (set it in Penguin settings).
+**Wardrobe:** the penguin wears nothing until you choose. Right-click it → Wardrobe (or Penguin settings) to pick a hat (Santa or party), a scarf (red, blue, green, or gold once unlocked), sunglasses and a nightcap for sleeping. Turn on "Dress up for seasons & birthday" if you'd like it to dress itself: Santa hat and scarf in December, sunglasses April to June, a party hat on your birthday.
 
 **Voice (optional, off by default):** turn on "Say meetings and calls out loud" in Penguin settings, and the penguin says things like "Team standup is starting now" using your computer's voice.
 

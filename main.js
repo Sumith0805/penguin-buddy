@@ -162,6 +162,9 @@ const DEFAULT_REMINDERS = [
     messages: ['Time to wind down. Screens off soon!', 'Bedtime is near. Good sleep makes tomorrow better.'] }
 ].map((r) => ({ ...REMINDER_TEMPLATE, ...r, days: [...ALL_DAYS] }));
 
+const HATS = ['none', 'santa', 'party'];
+const SCARVES = ['none', 'red', 'blue', 'green', 'gold'];
+
 const DEFAULTS = {
   version: 2,
   petName: 'Penny',
@@ -194,6 +197,8 @@ const DEFAULTS = {
     groundOffset: 0,            // px; raise if your image has transparent padding at the bottom
     reactToClicks: true,
     personality: 'playful',     // 'calm' | 'playful' | 'focus'
+    // What it wears: nothing until you choose. 'gold' scarf is unlocked by a 3-day streak.
+    wardrobe: { hat: 'none', scarf: 'none', glasses: false, nightcap: false, seasonal: false },
     image: 'default',           // 'default' | 'custom'
     customImage: ''
   },
@@ -302,6 +307,10 @@ function normalizeSettings(raw) {
   const p = s.pet;
   p.roam = p.roam === 'free' ? 'free' : 'bottom';
   if (!['calm', 'playful', 'focus'].includes(p.personality)) p.personality = 'playful';
+  const w = p.wardrobe;
+  if (!HATS.includes(w.hat)) w.hat = 'none';
+  if (!SCARVES.includes(w.scarf)) w.scarf = 'none';
+  w.glasses = !!w.glasses; w.nightcap = !!w.nightcap; w.seasonal = !!w.seasonal;
   p.speed = clamp(Math.round(p.speed), 1, 5);
   p.size = clamp(Math.round(p.size), 36, 150);
   p.opacity = clamp(Number(p.opacity), 0.3, 1);
@@ -696,7 +705,8 @@ const pet = {
   worryUntil: 0,         // a meeting starts soon
   napAt: 0, napUntil: 0, // a short nap after the end-of-day recap
   snow: -1,              // snowman stage (tasks done today, 0..5)
-  wear: '',              // outfit: 'scarf', 'santa', 'party', 'shades' (space separated)
+  wear: '',              // outfit: 'scarf', 'santa', 'party', 'shades', 'nightcap' (space separated)
+  scarf: '',             // scarf colour
   family: '',            // what stands beside it: igloo blocks, egg or baby
   clicks: [],            // recent clicks: too many and it gets dizzy
   lookKey: ''
@@ -717,10 +727,10 @@ function limits(wa) {
 const speedPx = () => settings.pet.size * (0.15 + 0.08 * settings.pet.speed) * (TICK_MS / 1000);
 
 function sendState(force) {
-  const key = `${pet.mode}|${pet.dir}|${pet.act}|${pet.face}|${pet.meeting}|${pet.wear}`;
+  const key = `${pet.mode}|${pet.dir}|${pet.act}|${pet.face}|${pet.meeting}|${pet.wear}|${pet.scarf}`;
   if (!force && key === pet.lastSent) return;
   pet.lastSent = key;
-  sendTo(petWin, 'pet:state', { mode: pet.mode, dir: pet.dir, act: pet.act, face: pet.face, meeting: pet.meeting, wear: pet.wear });
+  sendTo(petWin, 'pet:state', { mode: pet.mode, dir: pet.dir, act: pet.act, face: pet.face, meeting: pet.meeting, wear: pet.wear, scarf: pet.scarf });
 }
 
 function setMode(mode, ms) {
@@ -1619,7 +1629,7 @@ function updateProgress() {
     const st = streak();
     let msg = p.blocks === IGLOO_BLOCKS ? 'The igloo is finished! 🏠 Thank you for taking care of yourself.'
       : `Good day! 💙 Another block for our igloo 🧊 (${Math.min(p.blocks, IGLOO_BLOCKS)}/${IGLOO_BLOCKS})`;
-    if (st >= 3 && !p.scarf) { p.scarf = true; msg = '3 good days in a row! 🔥 You earned me a cozy scarf 🧣'; }
+    if (st >= 3 && !p.scarf) { p.scarf = true; msg = '3 good days in a row! 🔥 You unlocked a gold scarf ✨🧣 Right-click me → Wardrobe to try it on.'; }
     else if (st >= 7 && !p.baby) { p.baby = true; msg = '7 good days in a row! 🔥 The egg hatched: meet our baby penguin 🐣'; sendTo(petWin, 'pet:effect', { type: 'hatch' }); }
     if (!reminderShowing()) {
       say(msg, 6000, { force: true });
@@ -1641,18 +1651,51 @@ function sendFamily() {
   sendTo(petWin, 'pet:effect', { type: 'family', ...family });
 }
 
-// Outfits: a scarf once earned (and all of December), a Santa hat in December,
-// sunglasses in the hot months, a party hat on your birthday. (A nightcap when asleep is drawn by pet.html.)
+// Outfits: only what you pick in the Wardrobe. With "Dress up for seasons" on, it also wears a Santa hat
+// and scarf in December, sunglasses April-June and a party hat on your birthday (where you haven't chosen one).
 function updateOutfit() {
-  const d = new Date(), m = d.getMonth() + 1;
-  const mmdd = String(m).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  const w = settings.pet.wardrobe;
+  let { hat, scarf, glasses } = w;
+  if (w.seasonal) {
+    const d = new Date(), m = d.getMonth() + 1;
+    const mmdd = String(m).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    if (settings.general.birthday === mmdd) hat = 'party';
+    else if (m === 12 && hat === 'none') hat = 'santa';
+    if (m === 12 && scarf === 'none') scarf = 'red';
+    if (m >= 4 && m <= 6) glasses = true;
+  }
+  if (scarf === 'gold' && !stats.progress.scarf) scarf = 'none';     // not earned yet
   const wear = [];
-  if (stats.progress.scarf || m === 12) wear.push('scarf');
-  if (settings.general.birthday === mmdd) wear.push('party');
-  else if (m === 12) wear.push('santa');
-  if (m >= 4 && m <= 6) wear.push('shades');
-  const w = wear.join(' ');
-  if (w !== pet.wear) { pet.wear = w; sendState(); }
+  if (hat !== 'none') wear.push(hat);
+  if (scarf !== 'none') wear.push('scarf');
+  if (glasses) wear.push('shades');
+  if (w.nightcap) wear.push('nightcap');
+  const next = wear.join(' '), colour = scarf === 'none' ? '' : scarf;
+  if (next !== pet.wear || colour !== pet.scarf) { pet.wear = next; pet.scarf = colour; sendState(); }
+}
+
+function setWardrobe(patch) {
+  const next = clone(settings);
+  next.pet.wardrobe = { ...next.pet.wardrobe, ...patch };
+  applySettings(next);
+}
+
+function wardrobeMenu() {
+  const w = settings.pet.wardrobe, gold = stats.progress.scarf;
+  const radio = (key, list) => list.map(([v, label, enabled = true]) =>
+    ({ label, type: 'radio', checked: w[key] === v, enabled, click: () => setWardrobe({ [key]: v }) }));
+  return [
+    { label: 'Hat', enabled: false },
+    ...radio('hat', [['none', 'No hat'], ['santa', '🎅 Santa hat'], ['party', '🥳 Party hat']]),
+    { type: 'separator' },
+    { label: 'Scarf', enabled: false },
+    ...radio('scarf', [['none', 'No scarf'], ['red', '🧣 Red'], ['blue', '🧣 Blue'], ['green', '🧣 Green'],
+      ['gold', gold ? '✨ Gold' : '🔒 Gold (3 good days in a row)', gold]]),
+    { type: 'separator' },
+    { label: '🕶️ Sunglasses', type: 'checkbox', checked: w.glasses, click: (i) => setWardrobe({ glasses: i.checked }) },
+    { label: '🌙 Nightcap when sleeping', type: 'checkbox', checked: w.nightcap, click: (i) => setWardrobe({ nightcap: i.checked }) },
+    { label: '🎄 Dress up for seasons & birthday', type: 'checkbox', checked: w.seasonal, click: (i) => setWardrobe({ seasonal: i.checked }) }
+  ];
 }
 
 // Optional voice (off by default): important alerts only.
@@ -1985,6 +2028,7 @@ function showPetMenu() {
     ...(pet.meeting ? [{ label: '🔇 End meeting mode', click: endMeetingNow }] : []),
     { label: "Today's recap", enabled: !!link?.snapshot(), click: () => showRecap(true) },
     { label: progressLine(), enabled: false },
+    { label: '👕 Wardrobe', submenu: wardrobeMenu() },
     {
       label: 'Personality',
       submenu: [['calm', '😌 Calm'], ['playful', '🎈 Playful'], ['focus', '🎯 Focus']].map(([k, label]) =>
@@ -2051,7 +2095,7 @@ function applySettings(next) {
   }
   if (prev.pet.roam !== settings.pet.roam) pet.target = null;
   if (!prev.general.voice && settings.general.voice) speak("Hi! I'll say your meetings and calls out loud.");
-  if (prev.general.birthday !== settings.general.birthday) updateOutfit();
+  if (prev.general.birthday !== settings.general.birthday || JSON.stringify(prev.pet.wardrobe) !== JSON.stringify(settings.pet.wardrobe)) updateOutfit();
   // If a showing built-in reminder was disabled or deleted, drop it.
   if (reminderShowing() && current.kind === 'reminder' && !plannerItems.has(current.id) && !['away', 'update', 'recap'].includes(current.id)
     && !settings.reminders.some((r) => r.id === current.id && r.enabled)) hideBubble();
