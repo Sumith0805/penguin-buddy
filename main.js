@@ -1967,6 +1967,16 @@ function startAutoUpdate() {
   try { ({ autoUpdater } = require('electron-updater')); } catch { return; }
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
+  // A small log (updates.log in the data folder) so update problems can be traced.
+  const UPDATE_LOG = path.join(USER_DIR, 'updates.log');
+  const ulog = (level) => (...a) => {
+    try {
+      if (fs.existsSync(UPDATE_LOG) && fs.statSync(UPDATE_LOG).size > 200 * 1024) fs.renameSync(UPDATE_LOG, UPDATE_LOG + '.old');
+      fs.appendFileSync(UPDATE_LOG, `${new Date().toISOString()} [${level}] v${app.getVersion()} ${a.map((x) => (x instanceof Error ? x.message : typeof x === 'string' ? x : JSON.stringify(x))).join(' ')}
+`);
+    } catch { /* logging must never break updates */ }
+  };
+  autoUpdater.logger = { info: ulog('info'), warn: ulog('warn'), error: ulog('error'), debug: () => {} };
   autoUpdater.on('error', () => {
     // Offline or GitHub unreachable: try again later. Only say so if you asked.
     if (manualCheck) { manualCheck = false; say("I couldn't reach the update server. Check your internet and try again. 🌐", 4500, { force: !reminderShowing() }); }
@@ -1983,13 +1993,19 @@ function startAutoUpdate() {
     if (manualCheck || (!reminderShowing() && !inQuietHours())) offerRestart();
     manualCheck = false;
   });
-  // Every hour, and when the laptop wakes up or is unlocked (at most every 10 minutes).
+  // Every 15 minutes, and when the laptop wakes up or is unlocked.
   setTimeout(() => checkForUpdates(false), 60 * 1000);
-  setInterval(() => checkForUpdates(false), 60 * 60 * 1000);
+  setInterval(() => checkForUpdates(false), UPDATE_EVERY_MS);
+  // A downloaded update installs by itself once you've been away for a few minutes (never in a meeting).
+  setInterval(() => {
+    if (updateReady && !pet.meeting && idleSeconds() >= AWAY_INSTALL_SEC) { autoUpdater.logger.info('installing while you are away'); installUpdate(); }
+  }, 30 * 1000);
   powerMonitor.on('resume', () => checkForUpdates(false));
   powerMonitor.on('unlock-screen', () => checkForUpdates(false));
 }
 
+const UPDATE_EVERY_MS = 15 * 60 * 1000;
+const AWAY_INSTALL_SEC = 5 * 60;
 let manualCheck = false, lastUpdateCheck = 0;
 /** Returns { state: 'dev' | 'ready' | 'downloading' | 'latest' | 'error' | 'skipped', version }. */
 async function checkForUpdates(manual) {
@@ -1998,7 +2014,7 @@ async function checkForUpdates(manual) {
     return { state: 'dev', version: app.getVersion() };
   }
   if (manual && updateReady) { offerRestart(); return { state: 'ready', version: updateReady }; }
-  if (!manual && Date.now() - lastUpdateCheck < 10 * 60000) return { state: 'skipped' };
+  if (!manual && Date.now() - lastUpdateCheck < 5 * 60000) return { state: 'skipped' };
   lastUpdateCheck = Date.now();
   if (manual) { manualCheck = true; say('Checking for updates… 🔍', 3000, { force: !reminderShowing() }); }
   try {
@@ -2011,7 +2027,7 @@ async function checkForUpdates(manual) {
 
 function offerRestart() {
   if (reminderShowing() && current.id !== 'update') return;
-  showBubble({ kind: 'reminder', id: 'update', emoji: '⬆️', title: 'Update ready', text: `Version ${updateReady} is downloaded. Restart now? It takes a few seconds.`,
+  showBubble({ kind: 'reminder', id: 'update', emoji: '⬆️', title: 'Update ready', text: `Version ${updateReady} is downloaded. Restart now? It takes a few seconds. (Or I'll do it myself next time you step away.)`,
     buttons: [{ action: 'restart', label: 'Restart', primary: true }, { action: 'later', label: 'Later' }] }, 5 * 60000);
 }
 function installUpdate() {

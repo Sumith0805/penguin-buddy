@@ -80,7 +80,7 @@ npm start            # builds the planner, then runs the app
 
 ### Releasing a new version
 
-Installed apps update themselves from GitHub Releases (https://github.com/Sumith0805/penguin-buddy/releases). The update downloads in the background, then the penguin asks "Update ready, restart now?". If you say Later, it installs the next time the app restarts.
+Installed apps update themselves from GitHub Releases (https://github.com/Sumith0805/penguin-buddy/releases). The update downloads in the background and the penguin asks "Update ready, restart now?". If nobody answers, it installs itself the next time the laptop has been idle for 5 minutes (never during a meeting), or when the app restarts. Update activity is logged to `updates.log` in the data folder.
 
 To publish an update:
 
@@ -89,7 +89,7 @@ To publish an update:
 3. Run `npm run release`. It tags and pushes the commit, builds the app and uploads it as a new GitHub release, using your GitHub sign-in (`gh auth login`).
 
 
-New users download PenguinBuddySetup.exe from the Releases page. Apps check for updates a minute after they start, then every hour, and whenever the laptop wakes up or is unlocked. To check right away: right-click the penguin (or the tray icon) → **Check for updates**, or use the **Version** card at the bottom of the Penguin page. The version you're using is shown there, at the top of the penguin's right-click menu, and in Penguin settings.
+New users download PenguinBuddySetup.exe from the Releases page. Apps check for updates a minute after they start, then every 15 minutes, and whenever the laptop wakes up or is unlocked. To check right away: right-click the penguin (or the tray icon) → **Check for updates**, or use the **Version** card at the bottom of the Penguin page. The version you're using is shown there, at the top of the penguin's right-click menu, and in Penguin settings.
 
 ### Project files
 
