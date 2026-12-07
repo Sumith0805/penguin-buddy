@@ -20,6 +20,7 @@ contextBridge.exposeInMainWorld('penguinApp', {
   openPetSettings: () => ipcRenderer.send('planner:pet-settings'),
   openQuickAdd: () => ipcRenderer.send('planner:quick-add-box'),
   restartToUpdate: () => ipcRenderer.send('planner:restart-update'),
+  checkUpdates: () => ipcRenderer.invoke('planner:check-updates'),
   onPoke: on('planner:poke'),
   onNavigate: on('planner:navigate'),
   onQuickAdd: on('planner:quick-add'),

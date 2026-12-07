@@ -170,6 +170,28 @@ function inAppView(root, ctx) {
     h('p', { class: 'muted small' }, 'Press ', shortcut, ' in any app (or right-click the penguin) and type it like you’d say it: “Call Ravi at 3pm”, “Lunch in 20 min”, “Team meeting tomorrow 10am”.'),
     h('div', { class: 'modal-foot' }, h('button', { class: 'btn btn-primary btn-sm', onclick: () => app.openQuickAdd() }, '⚡ Try it now')));
 
+  // ---------- version & updates ----------
+  const verText = h('p', { class: 'muted small', text: 'Checking…' });
+  const verBtn = h('button', { class: 'btn btn-ghost btn-sm' }, '🔄 Check for updates');
+  let ready = '';
+  const showReady = (v) => { ready = v; verBtn.textContent = `⬆️ Restart to update to ${v}`; verBtn.className = 'btn btn-primary btn-sm'; };
+  app.info().then((i) => {
+    verText.textContent = `You’re using Penguin Buddy ${i?.version || ''}. It updates itself; this is just to check now.`;
+    if (i?.updateReady) showReady(i.updateReady);
+  });
+  verBtn.onclick = async () => {
+    if (ready) { app.restartToUpdate(); return; }
+    verBtn.disabled = true; verBtn.textContent = 'Checking…';
+    const r = await app.checkUpdates().catch(() => null);
+    verBtn.disabled = false; verBtn.textContent = '🔄 Check for updates';
+    const msg = { latest: '✅ You’re on the latest version.', downloading: `⬇️ Version ${r?.version} found. Downloading; your penguin will ask to restart in a moment.`,
+      ready: '', dev: 'Updates only work in the installed app.', error: '🌐 Couldn’t reach the update server. Check your internet and try again.' }[r?.state] ?? '🌐 Couldn’t check right now.';
+    if (r?.state === 'ready') showReady(r.version);
+    if (msg) verText.textContent = msg;
+  };
+  const verCard = h('section', { class: 'card glass rise', style: { '--i': 7 } },
+    h('div', { class: 'card-head' }, h('h3', { text: 'ℹ️ Version' })), verText, h('div', { class: 'modal-foot' }, verBtn));
+
   // ---------- penguin ----------
   const petCard = h('section', { class: 'card glass rise', style: { '--i': 5 } }, h('div', { class: 'card-head' }, h('h3', { text: '🐧 Your penguin' })));
   const whatCard = h('section', { class: 'card glass rise', style: { '--i': 6 } }, h('div', { class: 'card-head' }, h('h3', { text: '✨ What it does' })), behaviour({}));
@@ -193,7 +215,7 @@ function inAppView(root, ctx) {
         h('div', { class: 'dk-always' },
           h('div', {}, '⏰ ', h('b', { text: 'Reminders & tasks' }), h('div', { class: 'muted small', text: 'Pop up on the penguin. Done and Snooze right there.' })),
           h('div', {}, '👋 ', h('b', { text: 'While you were away' }), h('div', { class: 'muted small', text: 'Step away and it holds everyday reminders, then shows one short summary when you’re back.' }))))),
-    h('div', { class: 'dk-grid' }, meetings, calendarCard, quick, petCard, whatCard)));
+    h('div', { class: 'dk-grid' }, meetings, calendarCard, quick, petCard, whatCard, verCard)));
 
   const paint = () => { paintPet(); if (!calBody.contains(document.activeElement)) paintCalendar(); };
   paint();

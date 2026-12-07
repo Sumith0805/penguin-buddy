@@ -1991,16 +1991,22 @@ function startAutoUpdate() {
 }
 
 let manualCheck = false, lastUpdateCheck = 0;
-function checkForUpdates(manual) {
+/** Returns { state: 'dev' | 'ready' | 'downloading' | 'latest' | 'error' | 'skipped', version }. */
+async function checkForUpdates(manual) {
   if (!autoUpdater) {
     if (manual) say('Updates only work in the installed app. 🐧', 3500, { force: true });
-    return;
+    return { state: 'dev', version: app.getVersion() };
   }
-  if (manual && updateReady) { offerRestart(); return; }
-  if (!manual && Date.now() - lastUpdateCheck < 10 * 60000) return;
+  if (manual && updateReady) { offerRestart(); return { state: 'ready', version: updateReady }; }
+  if (!manual && Date.now() - lastUpdateCheck < 10 * 60000) return { state: 'skipped' };
   lastUpdateCheck = Date.now();
   if (manual) { manualCheck = true; say('Checking for updates… 🔍', 3000, { force: !reminderShowing() }); }
-  autoUpdater.checkForUpdates().catch(() => {});
+  try {
+    const r = await autoUpdater.checkForUpdates();
+    const v = r?.updateInfo?.version;
+    const newer = r?.isUpdateAvailable ?? (!!v && v !== app.getVersion());
+    return newer ? { state: 'downloading', version: v } : { state: 'latest', version: app.getVersion() };
+  } catch { return { state: 'error' }; }
 }
 
 function offerRestart() {
@@ -2036,7 +2042,7 @@ function registerProtocol() {
 function showPetMenu() {
   const habits = link?.snapshot()?.habits || [];
   const template = [
-    { label: `🐧 ${settings.petName}`, enabled: false },
+    { label: `🐧 ${settings.petName}  ·  v${app.getVersion()}`, enabled: false },
     { type: 'separator' },
     { label: 'Add a reminder…', click: openQuickAdd },
     { label: 'Open Penguin Buddy', click: () => openPlanner() },
@@ -2358,6 +2364,7 @@ function registerIpc() {
   ipcMain.handle('planner:info', (e) => (isFrom(e, plannerWin) ? {
     version: app.getVersion(), quickAddShortcut: settings.general.quickAddShortcut, updateReady, calendar: calendar?.status()
   } : null));
+  ipcMain.handle('planner:check-updates', (e) => (isFrom(e, plannerWin) ? checkForUpdates(true) : null));
   ipcMain.handle('planner:calendar-set', async (e, url) => {
     if (!isFrom(e, plannerWin) || !calendar) return null;
     try { return await calendar.setUrl(String(url || '').slice(0, 2000)); } catch (err) { return { error: err.message }; }
