@@ -175,6 +175,8 @@ const DEFAULTS = {
     idleMinutes: 5,
     smartTiming: true,          // everyday reminders wait for a pause in your typing (max 10 min)
     gentle: true,               // everyday reminders: wave first, then the bubble, then a chirp
+    voice: false,               // say meetings and calls out loud
+    birthday: '',               // 'MM-DD': a party hat that day
     shortcut: 'CommandOrControl+Alt+P',
     quickAddShortcut: 'CommandOrControl+Alt+N'
   },
@@ -293,6 +295,7 @@ function normalizeSettings(raw) {
   g.idleMinutes = clamp(Math.round(g.idleMinutes), 1, 60);
   g.shortcut = String(g.shortcut).trim().slice(0, 60);
   g.quickAddShortcut = String(g.quickAddShortcut).trim().slice(0, 60);
+  g.birthday = /^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(String(g.birthday)) ? String(g.birthday) : '';
   const q = s.quietHours;
   if (!TIME_RE.test(q.start)) q.start = DEFAULTS.quietHours.start;
   if (!TIME_RE.test(q.end)) q.end = DEFAULTS.quietHours.end;
@@ -318,7 +321,10 @@ function normalizeSettings(raw) {
 let settings = normalizeSettings(readJson(SETTINGS_FILE));
 let stats = (() => {
   const raw = readJson(STATS_FILE);
-  return { days: isObj(raw?.days) ? raw.days : {}, fired: isObj(raw?.fired) ? raw.fired : {} };
+  const p = isObj(raw?.progress) ? raw.progress : {};
+  return { days: isObj(raw?.days) ? raw.days : {}, fired: isObj(raw?.fired) ? raw.fired : {},
+    // Earned for good: igloo blocks (one per good day), scarf (3-day streak), baby penguin (7-day streak).
+    progress: { good: isObj(p.good) ? p.good : {}, blocks: Number(p.blocks) || 0, scarf: !!p.scarf, baby: !!p.baby } };
 })();
 
 function saveSettings() { writeJsonAtomic(SETTINGS_FILE, settings); }
@@ -335,6 +341,7 @@ function pruneStats() {
   const d = new Date();
   for (let i = 0; i < 60; i++) { keep.add(todayKey(d)); d.setDate(d.getDate() - 1); }
   for (const k of Object.keys(stats.days)) if (!keep.has(k)) delete stats.days[k];
+  for (const k of Object.keys(stats.progress.good)) if (!keep.has(k)) delete stats.progress.good[k];
 }
 
 function getCount(id) { return stats.days[todayKey()]?.[id] || 0; }
@@ -689,6 +696,8 @@ const pet = {
   worryUntil: 0,         // a meeting starts soon
   napAt: 0, napUntil: 0, // a short nap after the end-of-day recap
   snow: -1,              // snowman stage (tasks done today, 0..5)
+  wear: '',              // outfit: 'scarf', 'santa', 'party', 'shades' (space separated)
+  family: '',            // what stands beside it: igloo blocks, egg or baby
   clicks: [],            // recent clicks: too many and it gets dizzy
   lookKey: ''
 };
@@ -708,10 +717,10 @@ function limits(wa) {
 const speedPx = () => settings.pet.size * (0.15 + 0.08 * settings.pet.speed) * (TICK_MS / 1000);
 
 function sendState(force) {
-  const key = `${pet.mode}|${pet.dir}|${pet.act}|${pet.face}|${pet.meeting}`;
+  const key = `${pet.mode}|${pet.dir}|${pet.act}|${pet.face}|${pet.meeting}|${pet.wear}`;
   if (!force && key === pet.lastSent) return;
   pet.lastSent = key;
-  sendTo(petWin, 'pet:state', { mode: pet.mode, dir: pet.dir, act: pet.act, face: pet.face, meeting: pet.meeting });
+  sendTo(petWin, 'pet:state', { mode: pet.mode, dir: pet.dir, act: pet.act, face: pet.face, meeting: pet.meeting, wear: pet.wear });
 }
 
 function setMode(mode, ms) {
@@ -1166,6 +1175,8 @@ function showReminder(r) {
   setMode('act', ms);
   if (settings.general.sound && !gentle) sendTo(petWin, 'pet:effect', { type: 'chirp' });
   if (urgent || r.pre) getAttention(urgent);
+  if (urgent) speak(`${r.title} is starting now.`);
+  else if (r.pre) speak(`Heads up: ${r.title}. ${text}`);
 }
 
 // The wave is over (or you clicked the penguin): open the bubble.
@@ -1483,7 +1494,7 @@ function everySecond() {
   }
   escalate(now);
   // Mood and face.
-  if (now - moodAt > 60000) { moodAt = now; pet.mood = computeMood(); maybeRecap(now); }
+  if (now - moodAt > 60000) { moodAt = now; pet.mood = computeMood(); maybeRecap(now); updateProgress(); updateOutfit(); }
   updateSnowman();
   const face = faceNow(now);
   if (face !== pet.face) { pet.face = face; sendState(); }
@@ -1522,7 +1533,10 @@ function recapText() {
   if (m) parts.push(`${m} meeting${m === 1 ? '' : 's'} 📞`);
   const d = Number(snap.today?.done) || 0;
   if (d) parts.push(`${d} task${d === 1 ? '' : 's'} done ✅`);
-  return parts.length ? 'Today: ' + parts.join(', ') + '. Rest well! 🌙' : 'Work is done for today. Rest well! 🌙';
+  updateProgress();
+  const st = streak();
+  const tail = st >= 2 ? ` 🔥 ${st} good days in a row!` : '';
+  return (parts.length ? 'Today: ' + parts.join(', ') + '.' : 'Work is done for today.') + tail + ' Rest well! 🌙';
 }
 
 function showRecap(manual) {
@@ -1556,6 +1570,95 @@ function setPersonality(k) {
   applySettings(next);
   say({ calm: "Okay, I'll keep it calm. 😌", playful: "Let's play! 🎈", focus: "Focus mode. I'll be quiet. 🎯" }[k], 3000, { force: !reminderShowing() });
   setMode(k === 'playful' ? 'happy' : 'sit', 1400);
+}
+
+// ============================================================================
+// Long-term: good days, igloo, streaks, outfits, voice
+// ============================================================================
+const IGLOO_BLOCKS = 12;
+
+// A good day: most of your water (3/4 of the goal) and either lunch or a finished task.
+// No water goal in the planner? Then lunch or a finished task is enough.
+function dayIsGood(d) {
+  if (!d) return false;
+  const other = (d.lunch || 0) > 0 || (d.tasks_n || 0) > 0;
+  if (!(d.water_goal > 0)) return other;
+  return d.water_n >= Math.ceil(d.water_goal * 0.75) && other;
+}
+
+function streak() {
+  const good = stats.progress.good;
+  const d = new Date();
+  if (!good[todayKey(d)]) d.setDate(d.getDate() - 1);     // today isn't over yet
+  let n = 0;
+  while (good[todayKey(d)]) { n++; d.setDate(d.getDate() - 1); }
+  return n;
+}
+
+function progressLine() {
+  const p = stats.progress, st = streak();
+  const igloo = p.blocks >= IGLOO_BLOCKS ? 'Igloo built! 🏠' : `Igloo: ${p.blocks}/${IGLOO_BLOCKS} blocks 🧊`;
+  return `${igloo} · ${st ? `🔥 ${st}-day streak` : 'No streak yet'}`;
+}
+
+// Notes today's water and tasks, and checks whether today counts as a good day yet.
+function updateProgress() {
+  const snap = link?.snapshot();
+  const k = todayKey();
+  if (snap) {
+    const water = snap.habits?.find((h) => /water|hydrat/i.test(h.name || ''));
+    const day = (stats.days[k] = stats.days[k] || {});
+    const next = { water_n: water?.count || 0, water_goal: water?.goal || 0, tasks_n: Number(snap.today?.done) || 0 };
+    if (Object.keys(next).some((x) => day[x] !== next[x])) { Object.assign(day, next); saveStatsSoon(); }
+  }
+  const p = stats.progress;
+  if (!p.good[k] && dayIsGood(stats.days[k])) {
+    p.good[k] = true;
+    p.blocks += 1;
+    saveStatsSoon();
+    const st = streak();
+    let msg = p.blocks === IGLOO_BLOCKS ? 'The igloo is finished! 🏠 Thank you for taking care of yourself.'
+      : `Good day! 💙 Another block for our igloo 🧊 (${Math.min(p.blocks, IGLOO_BLOCKS)}/${IGLOO_BLOCKS})`;
+    if (st >= 3 && !p.scarf) { p.scarf = true; msg = '3 good days in a row! 🔥 You earned me a cozy scarf 🧣'; }
+    else if (st >= 7 && !p.baby) { p.baby = true; msg = '7 good days in a row! 🔥 The egg hatched: meet our baby penguin 🐣'; sendTo(petWin, 'pet:effect', { type: 'hatch' }); }
+    if (!reminderShowing()) {
+      say(msg, 6000, { force: true });
+      setMode('dance', 2600);
+      sendTo(petWin, 'pet:effect', { type: 'sparkles' });
+    }
+    updateOutfit();
+  }
+  sendFamily();
+}
+
+// What stands next to the penguin: the igloo (by blocks), then an egg (4+ day streak) or the baby penguin.
+function sendFamily() {
+  const p = stats.progress, st = streak();
+  const family = { blocks: Math.min(p.blocks, IGLOO_BLOCKS), egg: !p.baby && st >= 4, baby: p.baby };
+  const key = JSON.stringify(family);
+  if (key === pet.family) return;
+  pet.family = key;
+  sendTo(petWin, 'pet:effect', { type: 'family', ...family });
+}
+
+// Outfits: a scarf once earned (and all of December), a Santa hat in December,
+// sunglasses in the hot months, a party hat on your birthday. (A nightcap when asleep is drawn by pet.html.)
+function updateOutfit() {
+  const d = new Date(), m = d.getMonth() + 1;
+  const mmdd = String(m).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  const wear = [];
+  if (stats.progress.scarf || m === 12) wear.push('scarf');
+  if (settings.general.birthday === mmdd) wear.push('party');
+  else if (m === 12) wear.push('santa');
+  if (m >= 4 && m <= 6) wear.push('shades');
+  const w = wear.join(' ');
+  if (w !== pet.wear) { pet.wear = w; sendState(); }
+}
+
+// Optional voice (off by default): important alerts only.
+function speak(text) {
+  if (!settings.general.voice || !text) return;
+  sendTo(petWin, 'pet:effect', { type: 'speak', text: String(text).replace(/[\u{1F000}-\u{1FFFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 200) });
 }
 
 // ============================================================================
@@ -1881,6 +1984,7 @@ function showPetMenu() {
     },
     ...(pet.meeting ? [{ label: '🔇 End meeting mode', click: endMeetingNow }] : []),
     { label: "Today's recap", enabled: !!link?.snapshot(), click: () => showRecap(true) },
+    { label: progressLine(), enabled: false },
     {
       label: 'Personality',
       submenu: [['calm', '😌 Calm'], ['playful', '🎈 Playful'], ['focus', '🎯 Focus']].map(([k, label]) =>
@@ -1946,6 +2050,8 @@ function applySettings(next) {
     if (settings.pet.visible) { petWin.showInactive(); ensureOnScreen(); } else petWin.hide();
   }
   if (prev.pet.roam !== settings.pet.roam) pet.target = null;
+  if (!prev.general.voice && settings.general.voice) speak("Hi! I'll say your meetings and calls out loud.");
+  if (prev.general.birthday !== settings.general.birthday) updateOutfit();
   // If a showing built-in reminder was disabled or deleted, drop it.
   if (reminderShowing() && current.kind === 'reminder' && !plannerItems.has(current.id) && !['away', 'update', 'recap'].includes(current.id)
     && !settings.reminders.some((r) => r.id === current.id && r.enabled)) hideBubble();
@@ -1967,6 +2073,7 @@ function registerIpc() {
     sendState(true);
     sendBubble();
     if (pet.snow > 0) sendTo(petWin, 'pet:effect', { type: 'snowman', stage: pet.snow });
+    sendFamily();
   });
 
   ipcMain.on('pet:set-ignore', (e, ignore) => {
