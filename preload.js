@@ -21,6 +21,7 @@ contextBridge.exposeInMainWorld('buddy', {
   dragStart: () => ipcRenderer.send('pet:drag-start'),
   dragEnd: () => ipcRenderer.send('pet:drag-end'),
   petClicked: () => ipcRenderer.send('pet:clicked'),
+  petPetted: () => ipcRenderer.send('pet:petted'),
   petDoubleClicked: () => ipcRenderer.send('pet:double-clicked'),
   petContextMenu: () => ipcRenderer.send('pet:context-menu'),
   bubbleAction: (id, action) => ipcRenderer.send('pet:bubble-action', { id: String(id), action: String(action) }),

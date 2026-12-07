@@ -31,12 +31,18 @@ Whenever you want the planner back, click the penguin twice or click the tray ic
 | --- | --- |
 | Drag and drop | It falls and bounces like a ball, squashing on each bounce. Flick it to throw it: it bounces off the screen edges. |
 | Click | It hops, shows hearts and sometimes says something. |
+| Rub the cursor over it | It blushes, closes its eyes happily and shows hearts. |
+| Click it lots, fast | It gets dizzy, with spiral eyes and stars. |
 | Double-click | Opens Penguin Buddy (the planner). |
 | Right-click | Add a reminder, "I just did…" (counts a habit), jokes, dance, pause reminders, hide, quit. |
 | `Ctrl+Alt+N` | Add a reminder from anywhere. |
 | `Ctrl+Alt+P` | Show or hide the penguin. |
 
 It acts out each reminder with a prop: a water bottle, a plate and fork for lunch, a ringing phone for calls, a laptop for meetings, dumbbells for stretch breaks and a clock for wrap-up time. Its eyes follow your cursor. It looks worried just before a meeting, thirsty and droopy when you're behind on water, perky when you're on track, sleepy late in the evening, and surprised when you drop it.
+
+Every task you finish earns it a fish 🐟, and a little snowman ⛄ beside it grows with each task done today (it starts over each morning). Fifteen minutes after your "Wrap up" time it shows your day, for example "Today: 7/8 glasses 💧, lunch ✓, 3 meetings 📞, 5 tasks done ✅", then dances and takes a nap. You can also see it any time: right-click the penguin → Today's recap.
+
+Pick its **personality** (right-click → Personality, or Penguin settings): **Calm** sits more and talks less, **Playful** (the default) wanders, visits you and plays, **Focus** stays put and quiet. Reminders come in every mode.
 
 On its own it waddles around, scratches its head, shakes off the snow, comes over to where you're working now and then, peeks in from the screen edges, yawns before napping at night and stretches when it wakes up.
 

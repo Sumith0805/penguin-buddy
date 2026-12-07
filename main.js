@@ -104,6 +104,13 @@ const LINES = {
     'Did you drink water today? 💧',
     'You found me! 🙈'
   ],
+  petted: [
+    'Hehe, that tickles! 💙',
+    'Mmm, more please! 🥰',
+    '*happy penguin noises* 🐧',
+    "You're the best! 💖",
+    'Best. Human. Ever. 💙'
+  ],
   celebrate: [
     'Great job! 🎉',
     'Awesome! 🌟',
@@ -184,6 +191,7 @@ const DEFAULTS = {
     sleepInQuietHours: true,
     groundOffset: 0,            // px; raise if your image has transparent padding at the bottom
     reactToClicks: true,
+    personality: 'playful',     // 'calm' | 'playful' | 'focus'
     image: 'default',           // 'default' | 'custom'
     customImage: ''
   },
@@ -290,6 +298,7 @@ function normalizeSettings(raw) {
   if (!TIME_RE.test(q.end)) q.end = DEFAULTS.quietHours.end;
   const p = s.pet;
   p.roam = p.roam === 'free' ? 'free' : 'bottom';
+  if (!['calm', 'playful', 'focus'].includes(p.personality)) p.personality = 'playful';
   p.speed = clamp(Math.round(p.speed), 1, 5);
   p.size = clamp(Math.round(p.size), 36, 150);
   p.opacity = clamp(Number(p.opacity), 0.3, 1);
@@ -678,6 +687,9 @@ const pet = {
   mood: '',              // from your day: 'thirsty' (behind on water) | 'perky' (on track)
   meeting: false,        // in a meeting: quiet, with a little sign
   worryUntil: 0,         // a meeting starts soon
+  napAt: 0, napUntil: 0, // a short nap after the end-of-day recap
+  snow: -1,              // snowman stage (tasks done today, 0..5)
+  clicks: [],            // recent clicks: too many and it gets dizzy
   lookKey: ''
 };
 
@@ -786,20 +798,38 @@ function throwVelocity() {
 
 function reminderShowing() { return !!(current && (current.kind === 'reminder' || current.kind === 'ask')); }
 
+function startWander() {
+  if (Math.random() < 0.4) pet.dir = -pet.dir;
+  if (settings.pet.roam === 'free') {
+    const b = limits(workAreaFor(pet.x, pet.y));
+    pet.target = { x: rand(b.minX, b.maxX), y: rand(b.minY, b.maxY) };
+    pet.dir = pet.target.x >= pet.x ? 1 : -1;
+  }
+  setMode('walk', rand(3000, 9000));
+}
+
 function chooseNext(blocked) {
   if (blocked) { setMode('idle', 1200); return; }
   const r = Math.random();
+  const p = settings.pet.personality;
+  if (p === 'focus') {            // stays put and keeps you company quietly
+    if (r < 0.6) setMode('sit', rand(8000, 20000));
+    else if (r < 0.88) setMode('idle', rand(4000, 9000));
+    else setMode('look', 2600);
+    return;
+  }
+  if (p === 'calm') {             // sits more, wanders a little, no wild moves
+    if (r < 0.25) startWander();
+    else if (r < 0.55) setMode('idle', rand(3000, 7000));
+    else if (r < 0.86) setMode('sit', rand(6000, 14000));
+    else if (r < 0.95) setMode('look', 2600);
+    else fidget();
+    return;
+  }
   // Now and then, come over to where you're working.
   if (r < 0.07 && visitCursor()) return;
-  if (r < 0.5) {
-    if (Math.random() < 0.4) pet.dir = -pet.dir;
-    if (settings.pet.roam === 'free') {
-      const b = limits(workAreaFor(pet.x, pet.y));
-      pet.target = { x: rand(b.minX, b.maxX), y: rand(b.minY, b.maxY) };
-      pet.dir = pet.target.x >= pet.x ? 1 : -1;
-    }
-    setMode('walk', rand(3000, 9000));
-  } else if (r < 0.72) setMode('idle', rand(2000, 6000));
+  if (r < 0.5) startWander();
+  else if (r < 0.72) setMode('idle', rand(2000, 6000));
   else if (r < 0.84) setMode('sit', rand(4000, 10000));
   else if (r < 0.88) setMode('look', 2600);
   else if (r < 0.94) fidget();
@@ -883,7 +913,8 @@ function tick() {
     return;
   }
 
-  const sleepy = settings.pet.sleepInQuietHours && inQuietHours() && now > pet.wakeUntil && !reminderShowing();
+  const napping = now >= pet.napAt && now < pet.napUntil;
+  const sleepy = ((settings.pet.sleepInQuietHours && inQuietHours()) || napping) && now > pet.wakeUntil && !reminderShowing();
   if (sleepy) {
     if (pet.mode === 'sleep') return;
     // A big yawn first, then off to sleep.
@@ -1043,7 +1074,7 @@ function onBubbleTimeout() {
   hideBubble();
   if (was && was.kind === 'ask') { answerAsk(false); setTimeout(pump, 1200); return; }
   if (was && was.kind === 'reminder') {
-    if (was.id === 'away' || was.id === 'update') { setTimeout(pump, 1200); return; }
+    if (['away', 'update', 'recap'].includes(was.id)) { setTimeout(pump, 1200); return; }
     plannerItems.delete(was.id);
     const r = settings.reminders.find((x) => x.id === was.id);
     if (r && r.type === 'interval') nextDue[r.id] = Date.now() + r.every * 60000;
@@ -1156,7 +1187,7 @@ function notify(nt) {
 function escalate(now) {
   const c = current;
   if (!c || c.kind !== 'reminder' || c.urgent || c.heads || c.waving || !c.shownAt || c.nudged) return;
-  if (['away', 'update'].includes(c.id) || now - c.shownAt < NUDGE_MS) return;
+  if (['away', 'update', 'recap'].includes(c.id) || now - c.shownAt < NUDGE_MS) return;
   c.nudged = true;
   setMode('alert', 1300);
   if (settings.general.sound) sendTo(petWin, 'pet:effect', { type: 'chirp' });
@@ -1272,6 +1303,17 @@ function handleBubbleAction(id, action) {
     setTimeout(pump, 2600);
     return;
   }
+  if (id === 'recap') {
+    hideBubble();
+    // A happy little dance, then off to bed for a short nap.
+    setMode('dance', 2600);
+    sendTo(petWin, 'pet:effect', { type: 'notes' });
+    pet.wakeUntil = 0;
+    pet.napAt = Date.now() + 2700;
+    pet.napUntil = pet.napAt + 15 * 60000;
+    setTimeout(pump, 2800);
+    return;
+  }
   if (id === 'update') { hideBubble(); if (action === 'restart') installUpdate(); else say('Okay! I\'ll update next time you restart. 👍', 3000, { force: true }); return; }
   if (plannerItems.has(id)) { hideBubble(); plannerAction(plannerItems.get(id), action); return; }
   const r = settings.reminders.find((x) => x.id === id);
@@ -1342,7 +1384,8 @@ function checkReminders() {
   }
 
   // Random chatter
-  const mins = settings.fun.chatterMinutes;
+  const pers = settings.pet.personality;
+  const mins = pers === 'focus' ? 0 : settings.fun.chatterMinutes * (pers === 'calm' ? 2 : 1);
   if (mins !== chatterBasis) { chatterBasis = mins; nextChatterAt = t + mins * 60000 * rand(0.7, 1.3); }
   if (mins > 0 && t >= nextChatterAt) {
     nextChatterAt = t + mins * 60000 * rand(0.7, 1.3);
@@ -1440,9 +1483,79 @@ function everySecond() {
   }
   escalate(now);
   // Mood and face.
-  if (now - moodAt > 60000) { moodAt = now; pet.mood = computeMood(); }
+  if (now - moodAt > 60000) { moodAt = now; pet.mood = computeMood(); maybeRecap(now); }
+  updateSnowman();
   const face = faceNow(now);
   if (face !== pet.face) { pet.face = face; sendState(); }
+}
+
+// ============================================================================
+// Fun: fish, snowman, end-of-day recap, personality
+// ============================================================================
+const countedMeetings = new Set();
+
+// A finished task earns the penguin a fish.
+function feedFish() {
+  addCount('fish', 1);
+  pet.act = 'eat';
+  pet.oneAct = true;
+  setMode('act', 3000);
+  sendTo(petWin, 'pet:effect', { type: 'hearts' });
+}
+
+// The snowman next to the penguin grows with each task done today (and melts away overnight).
+function updateSnowman() {
+  const stage = Math.min(5, Math.max(0, Number(link?.snapshot()?.today?.done) || 0));
+  if (stage === pet.snow) return;
+  const grew = pet.snow >= 0 && stage > pet.snow;
+  pet.snow = stage;
+  sendTo(petWin, 'pet:effect', { type: 'snowman', stage, grew });
+}
+
+function recapText() {
+  const snap = link?.snapshot() || {};
+  const parts = [];
+  const water = snap.habits?.find((h) => /water|hydrat/i.test(h.name || ''));
+  if (water && water.goal > 0) parts.push(`${water.count}/${water.goal} glasses 💧`);
+  if (getCount('lunch') > 0) parts.push('lunch ✓ 🍽️');
+  const m = getCount('meetings');
+  if (m) parts.push(`${m} meeting${m === 1 ? '' : 's'} 📞`);
+  const d = Number(snap.today?.done) || 0;
+  if (d) parts.push(`${d} task${d === 1 ? '' : 's'} done ✅`);
+  return parts.length ? 'Today: ' + parts.join(', ') + '. Rest well! 🌙' : 'Work is done for today. Rest well! 🌙';
+}
+
+function showRecap(manual) {
+  if (!manual) { stats.fired.recap = todayKey(); saveStatsSoon(); }
+  if (!settings.pet.visible) setPetVisible(true);
+  showBubble({ kind: 'reminder', id: 'recap', emoji: '🌇', title: 'Your day', text: recapText(),
+    buttons: [{ action: 'ok', label: 'Good night 🌙', primary: true }] }, 10 * 60000);
+  pet.act = 'wave'; pet.oneAct = false;
+  setMode('act', 600000);
+  sendTo(petWin, 'pet:effect', { type: 'sparkles' });
+  if (settings.general.sound) sendTo(petWin, 'pet:effect', { type: 'chirp' });
+}
+
+// Once a day, 15 minutes after your "Wrap up" time (or right after you press Done on it).
+function maybeRecap(now) {
+  const snap = link?.snapshot();
+  if (!snap || stats.fired.recap === todayKey()) return;
+  const wrap = (snap.reminders || []).find((r) => r.enabled && r.type === 'daily' && /wrap/i.test(r.title || '') && TIME_RE.test(r.at || ''));
+  if (!wrap) return;
+  const d = new Date(now);
+  if (Array.isArray(wrap.days) && !wrap.days.includes(d.getDay())) return;
+  const at = toMin(wrap.at) + 15, n = nowMinutes(d);
+  if (n < at || n > at + 180) return;
+  if (inQuietHours() || isPaused() || userAway() || reminderShowing() || pet.meeting) return;
+  showRecap();
+}
+
+function setPersonality(k) {
+  const next = clone(settings);
+  next.pet.personality = k;
+  applySettings(next);
+  say({ calm: "Okay, I'll keep it calm. 😌", playful: "Let's play! 🎈", focus: "Focus mode. I'll be quiet. 🎯" }[k], 3000, { force: !reminderShowing() });
+  setMode(k === 'playful' ? 'happy' : 'sit', 1400);
 }
 
 // ============================================================================
@@ -1488,6 +1601,7 @@ function onPlannerFire(item) {
     messages: [item.text], goal: 0, type: 'planner', urgent: !!item.urgent && !item.pre, pre: !!item.pre,
     join: /^https:\/\//.test(item.join || '') ? item.join : '', firedAt: Date.now(), startsAt: item.startsAt || 0 };
   plannerItems.set(key, entry);
+  if (entry.urgent && !countedMeetings.has(key)) { countedMeetings.add(key); addCount('meetings', 1); }
   if (entry.pre) pet.worryUntil = entry.startsAt || Date.now() + 10 * 60000;
   if (entry.urgent) pet.worryUntil = 0;
   // Away from the laptop: hold everyday reminders for the "while you were away" summary. Meetings still show.
@@ -1536,9 +1650,11 @@ function plannerAction(item, action) {
   if (action === 'done') {
     link.pushEvent({ type: 'done', kind: item.kind, id: item.plannerId });
     if (item.kind === 'task') link.dropTask(item.plannerId);
+    if (actFor(item) === 'lunch') addCount('lunch', 1);
     say(`${pick(LINES.celebrate)} ${item.emoji} ${item.title}`, 4500, { force: true });
-    setMode('happy', 1400);
-    sendTo(petWin, 'pet:effect', { type: 'hearts' });
+    if (item.kind === 'task') feedFish();
+    else { setMode('happy', 1400); sendTo(petWin, 'pet:effect', { type: 'hearts' }); }
+    if (item.kind === 'reminder' && /wrap/i.test(item.title)) setTimeout(() => { if (!reminderShowing()) showRecap(); }, 5000);
     plannerItems.delete(item.id);
     setTimeout(pump, 4600);
   } else if (action === 'snooze') {
@@ -1575,8 +1691,8 @@ function onPlannerSignal(sig) {
         say(`Everything for today is done${first ? ', ' + first : ''}! 🏆`, 5000, { force: !reminderShowing() });
         setMode('dance', 3000); sendTo(petWin, 'pet:effect', { type: 'sparkles' });
       } else {
-        say(`Nice! "${String(sig.title || '').slice(0, 60)}" is done ✅`, 3500);
-        setMode('happy', 1400); sendTo(petWin, 'pet:effect', { type: 'hearts' });
+        say(`Nice! "${String(sig.title || '').slice(0, 60)}" is done ✅ Fish for me? 🐟`, 3500);
+        feedFish();
       }
       break;
     case 'poke':
@@ -1764,6 +1880,12 @@ function showPetMenu() {
       })) : [{ label: 'No habits yet', enabled: false }]
     },
     ...(pet.meeting ? [{ label: '🔇 End meeting mode', click: endMeetingNow }] : []),
+    { label: "Today's recap", enabled: !!link?.snapshot(), click: () => showRecap(true) },
+    {
+      label: 'Personality',
+      submenu: [['calm', '😌 Calm'], ['playful', '🎈 Playful'], ['focus', '🎯 Focus']].map(([k, label]) =>
+        ({ label, type: 'radio', checked: settings.pet.personality === k, click: () => setPersonality(k) }))
+    },
     { type: 'separator' },
     { label: 'Walk around', type: 'checkbox', checked: settings.pet.walking, click: (i) => setWalking(i.checked) },
     { label: isPaused() ? 'Reminders paused' : 'Pause reminders', submenu: pauseSubmenu() },
@@ -1825,7 +1947,7 @@ function applySettings(next) {
   }
   if (prev.pet.roam !== settings.pet.roam) pet.target = null;
   // If a showing built-in reminder was disabled or deleted, drop it.
-  if (reminderShowing() && current.kind === 'reminder' && !plannerItems.has(current.id) && !['away', 'update'].includes(current.id)
+  if (reminderShowing() && current.kind === 'reminder' && !plannerItems.has(current.id) && !['away', 'update', 'recap'].includes(current.id)
     && !settings.reminders.some((r) => r.id === current.id && r.enabled)) hideBubble();
   broadcastSettings();
   refreshTray();
@@ -1844,6 +1966,7 @@ function registerIpc() {
     pet.lastSent = '';
     sendState(true);
     sendBubble();
+    if (pet.snow > 0) sendTo(petWin, 'pet:effect', { type: 'snowman', stage: pet.snow });
   });
 
   ipcMain.on('pet:set-ignore', (e, ignore) => {
@@ -1875,19 +1998,41 @@ function registerIpc() {
   ipcMain.on('pet:clicked', (e) => {
     if (!isFrom(e, petWin)) return;
     if (current?.waving) { presentReminder(); return; }
+    // Lots of fast clicks: dizzy! (Counted before anything else, so a chat bubble doesn't swallow them.)
+    const t = Date.now();
+    pet.clicks = pet.clicks.filter((x) => t - x < 2500).concat(t);
+    if (pet.clicks.length >= 5 && settings.pet.reactToClicks && pet.mode !== 'sleep') {
+      pet.clicks = [];
+      setMode('dizzy', 3200);
+      sendTo(petWin, 'pet:effect', { type: 'stars' });
+      say('Whoa… everything is spinning 😵‍💫', 3000);
+      return;
+    }
     if (current?.kind === 'chat') { hideBubble(); return; }
     if (pet.mode === 'sleep') {
       pet.wakeUntil = Date.now() + 2 * 60 * 1000;
+      pet.napUntil = 0;
       setMode('alert', 1300);
       say('Huh? I was napping… 😴 Okay, I\'m up!', 3500);
       return;
     }
     if (!settings.pet.reactToClicks) return;
+    if (pet.mode === 'dizzy') return;
     const r = Math.random();
     if (r < 0.5) setMode('spin', 850);
     else setMode(r < 0.75 ? 'jump' : 'happy', 1100);
     sendTo(petWin, 'pet:effect', { type: 'hearts' });
     if (Math.random() < 0.6) say(pick(LINES.reactions), 2800);
+  });
+
+  // Rubbing the cursor back and forth over the penguin: it blushes, closes its eyes, hearts.
+  ipcMain.on('pet:petted', (e) => {
+    if (!isFrom(e, petWin)) return;
+    if (pet.dragging || pet.mode === 'sleep' || pet.mode === 'fall' || reminderShowing()) return;
+    if (pet.mode === 'petted') { pet.until = Date.now() + 1800; return; }
+    setMode('petted', 2200);
+    sendTo(petWin, 'pet:effect', { type: 'hearts' });
+    if (Math.random() < 0.4) say(pick(LINES.petted), 2600);
   });
 
   ipcMain.on('pet:double-clicked', (e) => { if (isFrom(e, petWin)) openPlanner(); });
