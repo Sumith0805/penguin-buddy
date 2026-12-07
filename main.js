@@ -665,6 +665,7 @@ function refreshTray() {
     { type: 'separator' },
     { label: paused ? `Reminders paused${pausedUntil === Infinity ? '' : ' until ' + fmtTime(pausedUntil)}` : 'Pause reminders', submenu: pauseSubmenu() },
     { label: 'Penguin settings…', click: () => openSettings('pet') },
+    { label: updateReady ? `Update v${updateReady} ready` : `Check for updates  (v${app.getVersion()})`, enabled: !updateReady, click: () => checkForUpdates(true) },
     { type: 'separator' },
     { label: 'Quit Penguin Buddy', click: quitApp }
   ]));
@@ -1966,18 +1967,46 @@ function startAutoUpdate() {
   try { ({ autoUpdater } = require('electron-updater')); } catch { return; }
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
-  autoUpdater.on('error', () => { /* offline or no release yet: try again later */ });
+  autoUpdater.on('error', () => {
+    // Offline or GitHub unreachable: try again later. Only say so if you asked.
+    if (manualCheck) { manualCheck = false; say("I couldn't reach the update server. Check your internet and try again. 🌐", 4500, { force: !reminderShowing() }); }
+  });
+  autoUpdater.on('update-not-available', () => {
+    if (manualCheck) { manualCheck = false; say(`You're up to date! Version ${app.getVersion()} 🐧`, 3500, { force: !reminderShowing() }); }
+  });
+  autoUpdater.on('update-available', (info) => {
+    if (manualCheck) say(`Version ${info?.version || 'new'} found! Downloading it now… ⬇️`, 4000, { force: !reminderShowing() });
+  });
   autoUpdater.on('update-downloaded', (info) => {
     updateReady = info?.version || 'new';
     refreshTray();
-    if (!reminderShowing() && !inQuietHours()) {
-      showBubble({ kind: 'reminder', id: 'update', emoji: '⬆️', title: 'Update ready', text: `Version ${updateReady} is downloaded. Restart now? It takes a few seconds.`,
-        buttons: [{ action: 'restart', label: 'Restart', primary: true }, { action: 'later', label: 'Later' }] }, 5 * 60000);
-    }
+    if (manualCheck || (!reminderShowing() && !inQuietHours())) offerRestart();
+    manualCheck = false;
   });
-  const check = () => autoUpdater.checkForUpdates().catch(() => {});
-  setTimeout(check, 60 * 1000);
-  setInterval(check, 6 * 60 * 60 * 1000);
+  // Every hour, and when the laptop wakes up or is unlocked (at most every 10 minutes).
+  setTimeout(() => checkForUpdates(false), 60 * 1000);
+  setInterval(() => checkForUpdates(false), 60 * 60 * 1000);
+  powerMonitor.on('resume', () => checkForUpdates(false));
+  powerMonitor.on('unlock-screen', () => checkForUpdates(false));
+}
+
+let manualCheck = false, lastUpdateCheck = 0;
+function checkForUpdates(manual) {
+  if (!autoUpdater) {
+    if (manual) say('Updates only work in the installed app. 🐧', 3500, { force: true });
+    return;
+  }
+  if (manual && updateReady) { offerRestart(); return; }
+  if (!manual && Date.now() - lastUpdateCheck < 10 * 60000) return;
+  lastUpdateCheck = Date.now();
+  if (manual) { manualCheck = true; say('Checking for updates… 🔍', 3000, { force: !reminderShowing() }); }
+  autoUpdater.checkForUpdates().catch(() => {});
+}
+
+function offerRestart() {
+  if (reminderShowing() && current.id !== 'update') return;
+  showBubble({ kind: 'reminder', id: 'update', emoji: '⬆️', title: 'Update ready', text: `Version ${updateReady} is downloaded. Restart now? It takes a few seconds.`,
+    buttons: [{ action: 'restart', label: 'Restart', primary: true }, { action: 'later', label: 'Later' }] }, 5 * 60000);
 }
 function installUpdate() {
   if (!autoUpdater || !updateReady) return;
@@ -2039,6 +2068,7 @@ function showPetMenu() {
     { label: isPaused() ? 'Reminders paused' : 'Pause reminders', submenu: pauseSubmenu() },
     { label: 'Penguin settings…', click: () => openSettings('pet') },
     { type: 'separator' },
+    { label: updateReady ? `⬆️ Restart to update (v${updateReady})` : 'Check for updates', click: () => (updateReady ? installUpdate() : checkForUpdates(true)) },
     { label: 'Hide penguin', click: () => setPetVisible(false) },
     { label: 'Quit', click: quitApp }
   ];

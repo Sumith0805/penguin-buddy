@@ -89,7 +89,7 @@ To publish an update:
 3. Run `npm run release`. It tags and pushes the commit, builds the app and uploads it as a new GitHub release, using your GitHub sign-in (`gh auth login`).
 
 
-New users download PenguinBuddySetup.exe from the Releases page. Apps check for updates a minute after they start, then every 6 hours.
+New users download PenguinBuddySetup.exe from the Releases page. Apps check for updates a minute after they start, then every hour, and whenever the laptop wakes up or is unlocked. To check right away: right-click the penguin (or the tray icon) → **Check for updates**.
 
 ### Project files
 
